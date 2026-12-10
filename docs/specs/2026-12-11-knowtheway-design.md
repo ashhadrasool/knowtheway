@@ -26,7 +26,8 @@ adopter's own repo. Nothing about any adopter goes in this repo.
 - Answer "how do I do X" with an ordered, highlighted, step-by-step guide.
 - Answer "why is this disabled" with a reason supplied by the host app, plus a "Show me"
   guide when a missing prior step is the cause.
-- Work the same in Angular, React, and plain HTML.
+- Work the same in Angular, React, and plain HTML. v1 ships and tests Angular only (owner
+  decision); the core has no framework code so the others follow without core changes.
 - Make guides cheap to create (record, don't hand-write).
 - Never send users to wrong places: every target is something the host app declared.
 
@@ -75,8 +76,10 @@ Shepherd.js and Intro.js (non-MIT licensing, verify if reconsidered).
 
 - `knowtheway`: core engine + `<know-the-way>` web component + recorder. Ships ESM + types,
   CJS, and a single IIFE file for `<script>` use (served free by jsDelivr / unpkg).
-- `examples/angular`, `examples/react`, `examples/html`: fake sample apps used for demo and
-  end-to-end tests. Not published.
+- `examples/angular`: a fake Angular sample app used for the demo and end-to-end tests.
+  Not published. v1 targets Angular: this is the only example app, the demo site, and the
+  quickstart in v1. `examples/react` and `examples/html` come after v1. The core stays
+  framework-agnostic regardless, so adding them needs no core changes.
 - Optional later: `@knowtheway/angular`, `@knowtheway/react` thin wrappers, only if the
   plain adapter proves awkward.
 
@@ -224,7 +227,8 @@ package ships a reference prompt and a tiny reference Node handler in `examples/
 ### 7.9 Testing
 
 - Unit tests for matching, content validation, and the step state machine (Vitest).
-- End-to-end tests (Playwright) on each example app, running every guide start to finish.
+- End-to-end tests (Playwright) on the Angular example app, running every guide start to
+  finish. Later example apps get the same tests.
 - A reusable `knowtheway/testing` helper for Playwright (Playwright is a peer dependency of
   this entry point only; the main package does not depend on it). API:
   `checkGuides(page, content, { login?, inputs?, clickThrough? })`.
@@ -248,8 +252,13 @@ package ships a reference prompt and a tiny reference Node handler in `examples/
   no stored token) with provenance.
 - Changesets for version bumps and changelog. `0.x` until the content file format and
   config API are stable, then `1.0.0`.
-- Demo site on GitHub Pages built from `examples/html`.
-- README: 5-minute quickstart for Angular, React, HTML; GIF of a guide running.
+- Published under the owner's personal npm account as the unscoped name `knowtheway`. The
+  owner publishes the `0.0.1` placeholder and links trusted publishing; the plan lists these
+  as owner steps. Scoped wrapper packages (`@knowtheway/angular`, `@knowtheway/react`) are
+  out of scope for v1.
+- Demo site on GitHub Pages built from `examples/angular`.
+- README: 5-minute Angular quickstart and a GIF of a guide running. React and HTML
+  quickstarts are added with their example apps.
 
 ## 8. Rollout order
 
@@ -257,8 +266,9 @@ package ships a reference prompt and a tiny reference Node handler in `examples/
 2. Disabled reasons + tooltip + "Why can't I click this?" mode.
 3. Recorder.
 4. `match` hook (B) + reference prompt/handler.
-5. Testing helper, examples, docs, demo site, first npm release.
+5. Testing helper, Angular example app, docs, demo site, first npm release.
 6. First adopter integration (in the adopter's repo, not here).
+7. After v1: React and plain HTML example apps and quickstarts.
 
 ## 9. Decisions made by the assistant (owner may override)
 
@@ -284,4 +294,4 @@ package ships a reference prompt and a tiny reference Node handler in `examples/
 - Keyword scoring details and the AI-fallback threshold.
 - Exact widget layout and default theme.
 - Build tool choice between tsup and Vite library mode.
-- Structure of the example apps.
+- Structure of the Angular example app (use current Angular with standalone components).
