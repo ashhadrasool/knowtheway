@@ -95,7 +95,12 @@ KnowTheWay.init({
 The widget is placed once: `<know-the-way></know-the-way>`. Angular needs
 `CUSTOM_ELEMENTS_SCHEMA`; React renders it as a normal tag.
 
-`requires` is an opaque string the host defines. The package never interprets it.
+`navigate` is optional. Without it the engine uses `location.assign(path)`, which is what
+multi-page sites need (see 7.5 on resuming after a page load).
+
+`requires` is an opaque string the host defines. The package never interprets it; it only
+passes the page, guide, or step object to `canSee`. A host that needs "A and B" encodes it
+in the string and parses it in `canSee`.
 
 ### 7.3 Labels in the host app
 
@@ -130,6 +135,15 @@ The widget is placed once: `<know-the-way></know-the-way>`. Angular needs
 ```
 
 - `path` on a step means "be on this route first"; the engine calls `navigate` if needed.
+- Paths can be patterns: `/vendors/:id/edit`. `:name` matches one path segment; a trailing
+  `/*` matches the rest. Query strings and hashes are ignored when matching. The engine can
+  only navigate to a fixed path. A step whose `path` is a pattern is never navigated to;
+  an earlier step must get the user there (for example "Click any vendor in the list" with
+  `advanceOn: "click"` on a labeled row). The content validator rejects a guide whose first
+  step has a pattern path but no reachable step before it.
+- Permissions per step: a step may have its own `requires`. Before a guide is offered, the
+  engine checks the guide, every step's `requires`, and the `requires` of every page whose
+  `path` matches a step's `path`. If `canSee` rejects any of them, the guide is hidden.
 - `advanceOn`: `click` (user clicks the target), `next` (user presses Next), or
   `appear:<id>` (wait until another labeled element appears, e.g. a dialog opened).
 - A JSON Schema for this file ships with the package so editors can validate it.
@@ -147,6 +161,11 @@ React Router.
 - Element hidden or off screen: scroll it into view before highlighting.
 - Route changes by the user mid-guide: if the next step's target is not on the new page,
   pause and offer Resume or Exit.
+- Page loads: the running guide id and step index are saved in `sessionStorage` on every
+  step. On `init`, if a saved guide exists and the current path matches the expected step,
+  the guide resumes; otherwise the saved state is dropped. This makes guides work on
+  multi-page sites and survive an accidental refresh in single-page apps. Saved state
+  expires after 30 minutes.
 - Highlight, dim, popup, Next/Back/Skip: driver.js.
 - Only one guide runs at a time. Esc always exits.
 
@@ -163,8 +182,12 @@ React Router.
 - Styling: CSS custom properties (`--ktw-accent`, `--ktw-radius`, font) so hosts can match
   their theme. Shadow DOM for the widget; the driver.js overlay is light DOM and styled with
   the same variables.
-- Text: guide/reason `text` is shown as written; if `t` is supplied, `text` is treated as a
-  key and passed to `t`. Widget UI strings also go through `t` with English defaults.
+- Text: if `t` is not supplied, all content strings are shown as written. If `t` is
+  supplied, every human-readable content string is a key passed to `t`: page and guide
+  `title`, `keywords` (each entry), step `text`, and reason `text`. Translation happens once
+  at `init` and again when the host calls `KnowTheWay.refresh()` (e.g. after a language
+  change). Search, the candidates sent to `match`, and display all use the translated
+  strings. Widget UI strings also go through `t`, with English defaults.
 - Accessible: keyboard reachable, focus moves to the step popup, ARIA live region announces
   each step.
 
@@ -178,7 +201,9 @@ React Router.
 3. The engine rejects any returned id not in `candidates`. `null` shows "I couldn't find
    that" plus the top keyword results.
 4. A question like "why is X disabled" is detected by simple phrases and switches the widget
-   into "Why can't I click this?" mode instead of matching.
+   into "Why can't I click this?" mode instead of matching. English phrases ship by default;
+   hosts can replace or extend them with `whyPhrases: string[]` in config for other
+   languages.
 
 The host's backend owns the AI call, provider, key, prompt, rate limit, and logging. The
 package ships a reference prompt and a tiny reference Node handler in `examples/` only.
@@ -188,7 +213,9 @@ package ships a reference prompt and a tiny reference Node handler in `examples/
 - Enabled by `KnowTheWay.record()` from the console, or `?ktw-record=1` when the host allows
   it (`allowRecord: true` in config).
 - While recording, each click on a `[data-guide]` element records `{ path, target,
-  advanceOn: "click" }`. Clicks on unlabeled elements show a warning badge ("not labeled")
+  advanceOn: "click" }`. Recorded paths are generalized: segments that look like IDs
+  (all digits, UUIDs, or long hex) become `:id`, so the guide is not tied to one record.
+  The developer can adjust patterns by hand. Clicks on unlabeled elements show a warning badge ("not labeled")
   so the developer knows to add a label.
 - Stop shows the guide JSON in a panel with Copy and Download. The developer edits text and
   pastes it into the content file.
@@ -198,9 +225,21 @@ package ships a reference prompt and a tiny reference Node handler in `examples/
 
 - Unit tests for matching, content validation, and the step state machine (Vitest).
 - End-to-end tests (Playwright) on each example app, running every guide start to finish.
-- A reusable `knowtheway/testing` helper: given a content file and a page, run each guide
-  and fail if any target never appears. Hosts can add it to their own CI so a removed or
-  renamed label is caught before users see a broken guide.
+- A reusable `knowtheway/testing` helper for Playwright (Playwright is a peer dependency of
+  this entry point only; the main package does not depend on it). API:
+  `checkGuides(page, content, { login?, inputs?, clickThrough? })`.
+  - Default ("reach" mode): for each guide the test user can see, walk the steps. Navigate
+    where the engine would, and check each target appears within the timeout. For `click`
+    steps whose next step depends on the click (dialogs, row clicks), it clicks; it never
+    clicks a step marked `"testSkipClick": true` (e.g. Save, Delete, Send), and stops that
+    guide there with a pass.
+  - `clickThrough: true` clicks every `click` step and fills `next` steps from
+    `inputs[guideId][stepIndex]`. Meant for disposable test environments only, since it
+    creates real records.
+  - `login` is an async hook the host supplies to sign in before checks. The helper never
+    stores credentials.
+  - Reports every guide with the first missing target, so a removed or renamed label is
+    caught in the host's CI before users see a broken guide.
 
 ### 7.10 Publishing
 
@@ -229,6 +268,16 @@ package ships a reference prompt and a tiny reference Node handler in `examples/
 - Element wait timeout 10 s default.
 - Keyword search hand-written, no fuzzy-search library in v1.
 - Vitest + Playwright for tests; tsup or Vite library mode for builds (builder's choice).
+- Multi-page sites are supported: guide state is saved in `sessionStorage` and resumed on
+  load; `navigate` defaults to `location.assign`.
+- Route patterns (`:id`, `/*`) in content; the engine never navigates to a pattern path;
+  the recorder generalizes ID-like segments.
+- Permissions are checked per guide, per step, and per page a step lands on; `requires`
+  stays one opaque string.
+- With `t`, all content strings (titles, keywords, step and reason text) are keys; search
+  runs on translated text; "why" phrases are configurable per language.
+- Testing helper defaults to a safe "reach" mode that never clicks Save-like steps;
+  full click-through is opt-in for disposable environments.
 
 ## 10. Left to the builder
 
