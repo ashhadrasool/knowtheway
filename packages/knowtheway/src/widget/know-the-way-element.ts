@@ -346,10 +346,10 @@ class KnowTheWayElement extends Base {
     return e.target instanceof Element ? e.target : null;
   }
 
-  // Browsers dispatch no click on a disabled control, so those are explained on pointerdown.
+  // Browsers dispatch no click on a disabled control or anything inside it, so those are explained on pointerdown.
   private readonly onWhyPointer = (e: Event): void => {
     const target = this.intercept(e);
-    if (target?.matches(':disabled')) this.explain(target);
+    if (target?.closest(':disabled')) this.explain(target);
   };
 
   private readonly onWhyClick = (e: Event): void => {

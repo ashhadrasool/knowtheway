@@ -109,6 +109,22 @@ describe('attachReasonTooltips', () => {
     expect(span.hasAttribute('aria-describedby')).toBe(true);
   });
 
+  it('shows the tooltip when the pointer is over an element inside the disabled button', () => {
+    const button = makeButton('needs-contact');
+    const label = document.createElement('span');
+    label.textContent = 'Send';
+    button.appendChild(label);
+    detach = attachReasonTooltips(() => REASONS);
+
+    fire(label, 'pointerover');
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Add a primary contact first.');
+    expect(button.hasAttribute('aria-describedby')).toBe(true);
+    expect(reasonFor(label, REASONS)).toEqual(REASONS[0]);
+
+    fire(label, 'pointerout', { relatedTarget: button });
+    expect(tooltips().length).toBe(1);
+  });
+
   it('falls back to elementFromPoint when the event target has no reason', () => {
     const button = makeButton('needs-contact');
     const outside = document.createElement('div');

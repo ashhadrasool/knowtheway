@@ -170,6 +170,21 @@ describe('<know-the-way>', () => {
       expect(message()).toBe('Add a primary contact first.');
     });
 
+    it('resolves on pointerdown on an element inside a disabled button and leaves why mode', async () => {
+      const disabled = addTarget('vendor-add-btn', { 'data-guide-disabled-reason': 'needs-contact' });
+      disabled.disabled = true;
+      const label = document.createElement('span');
+      label.textContent = 'Add';
+      disabled.appendChild(label);
+      await init();
+      openPanel();
+      buttonsByText("Why can't I click this?")[0]?.click();
+
+      label.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      expect(message()).toBe('Add a primary contact first.');
+      expect(document.documentElement.classList.contains('ktw-why-mode')).toBe(false);
+    });
+
     it('omits Show me when the reason guide is hidden', async () => {
       const disabled = addTarget('vendor-add-btn', { 'data-guide-disabled-reason': 'needs-contact' });
       await init({ canSee: (item) => !('id' in item && item.id === 'add-contact') });

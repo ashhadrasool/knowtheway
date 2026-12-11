@@ -210,6 +210,8 @@ On a disabled control, set `data-guide-disabled-reason="<reasonId>"` and remove 
 - Hovering or focusing the control shows the reason text as a tooltip.
 - In the widget, "Why can't I click this?" (or a question like "why is this greyed out") lets the user click the control and see the reason. If the reason has a `guide`, a "Show me" button starts it.
 - A control with no reason shows "No reason was provided for this control."
+- The attribute can sit on the control or on any element around it, and hovering or clicking something inside the control (an icon or a label `<span>`) counts as the control.
+- Some component libraries set `pointer-events: none` on disabled buttons, so the button never sees the pointer. With Angular Material, use its disabled-interactive option (`[disabledInteractive]="true"`) so the button stays hoverable while disabled. Otherwise put `data-guide-disabled-reason` on a wrapper element around the button.
 
 ## Recorder
 
