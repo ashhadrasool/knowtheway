@@ -27,6 +27,8 @@ export class GuideRunner {
   // bumped on every transition; async continuations from an older value do nothing
   private generation = 0;
   private cleanups: (() => void)[] = [];
+  // generation whose navigate or target wait is still pending
+  private inFlight = 0;
 
   constructor(private readonly deps: RunnerDeps) {}
 
@@ -59,6 +61,7 @@ export class GuideRunner {
     const run = this.begin();
     const anchor = this.anchorPath(guide, this.index);
     if (anchor !== undefined && !isPattern(anchor) && !matchPath(anchor, this.deps.getPath())) {
+      this.inFlight = run;
       await this.navigateTo(anchor);
       if (run !== this.generation) return;
     }
@@ -76,6 +79,8 @@ export class GuideRunner {
     const guide = this.guide;
     const step = guide?.steps[this.index];
     if (!guide || !step) return;
+    // our own navigation or a pending target wait settles as 'step' or 'missing'
+    if (this.inFlight === this.generation) return;
     if (findVisibleTarget(step.target)) return;
     const anchor = this.anchorPath(guide, this.index);
     if (anchor !== undefined && matchPath(anchor, path)) return;
@@ -118,6 +123,9 @@ export class GuideRunner {
       return;
     }
     this.index = index;
+    this.inFlight = run;
+    // the previous popover must not linger while the next target loads
+    if (!findVisibleTarget(step.target)) this.deps.highlighter.hide();
 
     if (step.path !== undefined && !isPattern(step.path) && !matchPath(step.path, this.deps.getPath())) {
       await this.navigateTo(step.path);
@@ -126,6 +134,7 @@ export class GuideRunner {
 
     const el = await waitForTarget(step.target, this.deps.timeoutMs);
     if (run !== this.generation) return;
+    this.inFlight = 0;
     if (!el) {
       this.deps.highlighter.hide();
       this.deps.onEvent({ type: 'missing', guideId: guide.id, index });
@@ -144,7 +153,8 @@ export class GuideRunner {
       showBack: index > 0,
       onNext: ifCurrent(() => void this.next()),
       onBack: ifCurrent(() => void this.back()),
-      onExit: ifCurrent(() => this.exit()),
+      // not generation-bound: exit is idempotent and must work while the next step loads
+      onExit: () => this.exit(),
     });
     saveRun({ guideId: guide.id, stepIndex: index });
     this.deps.onEvent({ type: 'step', guideId: guide.id, index });

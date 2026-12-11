@@ -335,6 +335,45 @@ describe('GuideRunner', () => {
     expect(t.highlighter.show).toHaveBeenCalledTimes(1);
   });
 
+  it('hides the old popover and keeps its Exit working while the next target loads', async () => {
+    const t = setup('/vendors', 1000);
+    const add = addTarget('add-vendor');
+    await t.runner.start(addVendor);
+    const step0 = t.lastSpec();
+    const hidesBefore = t.highlighter.hides;
+
+    add.click();
+    expect(t.runner.active).toEqual({ guideId: 'add-vendor', index: 1 });
+    expect(t.highlighter.hides).toBe(hidesBefore + 1);
+    expect(sessionStorage.getItem('ktw:run')).not.toBeNull();
+
+    step0.onExit();
+    expect(t.events[t.events.length - 1]).toEqual({ type: 'exit', guideId: 'add-vendor' });
+    expect(sessionStorage.getItem('ktw:run')).toBeNull();
+    expect(t.runner.active).toBeNull();
+
+    addTarget('vendor-name');
+    await flush();
+    expect(t.highlighter.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not pause on the route change caused by a click step', async () => {
+    const t = setup('/vendors', 1000);
+    const add = addTarget('add-vendor');
+    await t.runner.start(addVendor);
+
+    add.click();
+    t.setPath('/vendors/new');
+    t.runner.onRouteChange('/vendors/new');
+    expect(t.events.map((e) => e.type)).toEqual(['step']);
+
+    const name = addTarget('vendor-name');
+    await flush();
+    expect(t.events.map((e) => e.type)).toEqual(['step', 'step']);
+    expect(t.shows[t.shows.length - 1]?.el).toBe(name);
+    expect(t.navigate).not.toHaveBeenCalled();
+  });
+
   it('exit from the popover clears the run', async () => {
     const t = setup('/vendors');
     addTarget('add-vendor');

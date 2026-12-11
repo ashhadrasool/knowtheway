@@ -30,7 +30,8 @@ export function createDriverHighlighter(): Highlighter {
       instance.highlight({
         element: el,
         popover: {
-          description: spec.text,
+          // driver.js writes description as HTML; pass a placeholder and set plain text on render
+          description: ' ',
           showProgress: true,
           progressText: `${spec.index + 1} of ${spec.total}`,
           showButtons: ['next', 'previous', 'close'],
@@ -42,6 +43,8 @@ export function createDriverHighlighter(): Highlighter {
           onPrevClick: () => spec.onBack(),
           onCloseClick: () => spec.onExit(),
           onPopoverRender: (popover) => {
+            popover.description.textContent = spec.text;
+            popover.description.style.display = '';
             // single-element highlights have no tour context, so set button state explicitly
             popover.nextButton.style.display = spec.showNext ? '' : 'none';
             popover.previousButton.style.display = spec.showBack ? '' : 'none';
