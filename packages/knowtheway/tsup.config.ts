@@ -3,6 +3,8 @@ import { defineConfig } from 'tsup';
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const define = { __KTW_VERSION__: JSON.stringify(version) };
+// driver.js styles are inlined as a string and injected at init
+const loader = { '.css': 'text' } as const;
 
 export default defineConfig([
   {
@@ -10,6 +12,7 @@ export default defineConfig([
     format: ['esm', 'cjs'],
     dts: true,
     define,
+    loader,
   },
   {
     entry: { 'knowtheway.iife': 'src/index.ts' },
@@ -19,5 +22,6 @@ export default defineConfig([
     minify: true,
     outExtension: () => ({ js: '.js' }),
     define,
+    loader,
   },
 ]);

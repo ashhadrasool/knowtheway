@@ -1,0 +1,213 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KnowTheWay, __setHighlighterForTests } from '../src/index';
+import type { Page, Guide, Step } from '../src/types';
+import {
+  CONTENT,
+  type FakeHighlighter,
+  addTarget,
+  ask,
+  fakeHighlighter,
+  flush,
+  openPanel,
+  q,
+  resultLabels,
+  setPath,
+} from './widget/fixtures';
+
+let highlighter: FakeHighlighter;
+let warn: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+  sessionStorage.clear();
+  setPath('/');
+  highlighter = fakeHighlighter();
+  __setHighlighterForTests(highlighter);
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  KnowTheWay.destroy();
+  __setHighlighterForTests(null);
+  vi.unstubAllGlobals();
+  warn.mockRestore();
+});
+
+const launcher = () => q<HTMLButtonElement>('.ktw-launcher');
+
+describe('KnowTheWay.init', () => {
+  it('renders nothing itself and injects one style element', async () => {
+    const result = await KnowTheWay.init({ guides: CONTENT });
+    expect(result).toEqual({ errors: [] });
+    expect(document.body.children).toHaveLength(0);
+    expect(document.querySelectorAll('#ktw-styles')).toHaveLength(1);
+    expect(document.getElementById('ktw-styles')?.textContent).toContain('.driver-popover');
+    expect(document.getElementById('ktw-styles')?.textContent).toContain('--ktw-accent');
+  });
+
+  it('fetches content from a URL', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(CONTENT)));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await KnowTheWay.init({ guides: '/guides.json', timeoutMs: 10 });
+    expect(result.errors).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledWith('/guides.json');
+    expect(await KnowTheWay.start('add-contact')).toBe(true);
+  });
+
+  it('resolves with one error and leaves the widget disabled when fetch rejects', async () => {
+    document.body.innerHTML = '<know-the-way></know-the-way>';
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('offline'))));
+
+    const result = await KnowTheWay.init({ guides: '/missing.json' });
+
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toContain('/missing.json');
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[knowtheway\] /));
+    expect(launcher().disabled).toBe(true);
+    expect(launcher().getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('reports a non-OK response as one error', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 404 })));
+    const result = await KnowTheWay.init({ guides: '/missing.json' });
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toContain('404');
+  });
+
+  it('keeps valid guides searchable when one guide is invalid', async () => {
+    document.body.innerHTML = '<know-the-way></know-the-way>';
+    const raw = { ...CONTENT, guides: [...CONTENT.guides, { id: 'broken', title: 'Broken guide', steps: [] }] };
+    const result = await KnowTheWay.init({ guides: raw as never });
+
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toContain('broken');
+    expect(warn).toHaveBeenCalledTimes(1);
+    openPanel();
+    await ask('add vendor');
+    expect(resultLabels()).toContain('Add a vendor');
+  });
+
+  it('renders a disabled button when the element is in the DOM before init', () => {
+    document.body.innerHTML = '<know-the-way></know-the-way>';
+    expect(launcher().disabled).toBe(true);
+    expect(launcher().getAttribute('aria-disabled')).toBe('true');
+    launcher().click();
+    expect(q('.ktw-panel').hidden).toBe(true);
+  });
+
+  it('enables an element added after init', async () => {
+    await KnowTheWay.init({ guides: CONTENT });
+    document.body.innerHTML = '<know-the-way position="top-left"></know-the-way>';
+    expect(launcher().disabled).toBe(false);
+  });
+
+  it('resumes a saved run on its matching path', async () => {
+    setPath('/vendors');
+    addTarget('vendor-name-input');
+    sessionStorage.setItem('ktw:run', JSON.stringify({ guideId: 'add-vendor', stepIndex: 1, savedAt: Date.now() }));
+
+    await KnowTheWay.init({ guides: CONTENT });
+    await flush();
+
+    expect(highlighter.shows).toHaveLength(1);
+    expect(highlighter.shows[0]?.spec.index).toBe(1);
+  });
+
+  it('destroys the previous instance when called twice', async () => {
+    addTarget('vendor-add-btn');
+    setPath('/vendors');
+    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.start('add-vendor');
+    await KnowTheWay.init({ guides: CONTENT });
+    expect(highlighter.hide).toHaveBeenCalled();
+    expect(document.querySelectorAll('#ktw-styles')).toHaveLength(1);
+  });
+
+  it('defaults navigation to location.assign', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, pathname: '/', assign });
+    await KnowTheWay.init({ guides: CONTENT, timeoutMs: 10 });
+    await KnowTheWay.start('add-contact');
+    expect(assign).toHaveBeenCalledWith('/contacts');
+  });
+});
+
+describe('KnowTheWay.start', () => {
+  it('returns false for an unknown guide', async () => {
+    await KnowTheWay.init({ guides: CONTENT });
+    expect(await KnowTheWay.start('unknown')).toBe(false);
+  });
+
+  it('returns false for a guide hidden by canSee', async () => {
+    await KnowTheWay.init({ guides: CONTENT, canSee: (item) => !('requires' in item && item.requires) });
+    expect(await KnowTheWay.start('remove-vendor')).toBe(false);
+  });
+
+  it('returns false before init', async () => {
+    expect(await KnowTheWay.start('add-vendor')).toBe(false);
+  });
+});
+
+describe('KnowTheWay.refresh', () => {
+  it('re-filters and re-translates without refetching, updating open results', async () => {
+    document.body.innerHTML = '<know-the-way></know-the-way>';
+    let admin = true;
+    let prefix = '';
+    const canSee = (item: Page | Guide | Step) => admin || !('requires' in item && item.requires);
+    const t = (key: string) => `${prefix}${key}`;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(CONTENT)));
+    vi.stubGlobal('fetch', fetchMock);
+    await KnowTheWay.init({ guides: '/guides.json', canSee, t });
+    openPanel();
+    await ask('vendor');
+    expect(resultLabels()).toContain('Remove a vendor');
+
+    admin = false;
+    prefix = '* ';
+    KnowTheWay.refresh();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(resultLabels()).not.toContain('Remove a vendor');
+    expect(resultLabels()).toContain('* Add a vendor');
+    expect(await KnowTheWay.start('remove-vendor')).toBe(false);
+  });
+});
+
+describe('KnowTheWay.destroy', () => {
+  it('removes styles, tooltips and listeners, exits the runner, and allows init again', async () => {
+    document.body.innerHTML = '<know-the-way></know-the-way>';
+    const target = addTarget('vendor-add-btn');
+    setPath('/vendors');
+    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.start('add-vendor');
+
+    KnowTheWay.destroy();
+
+    expect(document.getElementById('ktw-styles')).toBeNull();
+    expect(highlighter.hide).toHaveBeenCalled();
+    expect(sessionStorage.getItem('ktw:run')).toBeNull();
+    expect(launcher().disabled).toBe(true);
+    const reasonButton = addTarget('vendor-save-btn', { 'data-guide-disabled-reason': 'needs-contact' });
+    reasonButton.dispatchEvent(new MouseEvent('pointerover', { bubbles: true }));
+    expect(document.querySelector('.ktw-tooltip')).toBeNull();
+    target.remove();
+    setPath('/contacts');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+
+    const again = await KnowTheWay.init({ guides: CONTENT });
+    expect(again.errors).toEqual([]);
+    expect(launcher().disabled).toBe(false);
+    expect(document.querySelectorAll('#ktw-styles')).toHaveLength(1);
+  });
+
+  it('is safe to call without init', () => {
+    expect(() => KnowTheWay.destroy()).not.toThrow();
+  });
+});
+
+describe('KnowTheWay.record', () => {
+  it('throws when recording is not allowed', async () => {
+    await KnowTheWay.init({ guides: CONTENT });
+    expect(() => KnowTheWay.record()).toThrow('Recording is disabled');
+  });
+});
