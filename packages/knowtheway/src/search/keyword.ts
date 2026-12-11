@@ -1,10 +1,14 @@
+import { isPattern } from '../routing/match-path';
 import type { Candidate, Content } from '../types';
 
 const TITLE_WEIGHT = 1;
 const KEYWORD_WEIGHT = 0.6;
 
 export function toCandidates(content: Content): Candidate[] {
-  const pages = content.pages.map((p): Candidate => ({ id: p.id, kind: 'page', title: p.title, keywords: p.keywords ?? [] }));
+  // a pattern path such as /vendors/:id cannot be navigated to; it stays in content for permission checks only
+  const pages = content.pages
+    .filter((p) => !isPattern(p.path))
+    .map((p): Candidate => ({ id: p.id, kind: 'page', title: p.title, keywords: p.keywords ?? [] }));
   const guides = content.guides.map((g): Candidate => ({ id: g.id, kind: 'guide', title: g.title, keywords: g.keywords ?? [] }));
   return [...pages, ...guides];
 }

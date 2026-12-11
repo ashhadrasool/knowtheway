@@ -23,6 +23,19 @@ describe('toCandidates', () => {
     ]);
     expect(candidates[1]?.keywords).toEqual([]);
   });
+
+  it('leaves out pages whose path is a pattern, since they cannot be navigated to', () => {
+    const withPatterns: Content = {
+      pages: [
+        { id: 'vendors', path: '/vendors', title: 'Vendors' },
+        { id: 'vendor', path: '/vendors/:id', title: 'Vendor details' },
+        { id: 'docs', path: '/docs/*', title: 'Docs' },
+      ],
+      guides: [],
+      reasons: [],
+    };
+    expect(toCandidates(withPatterns).map((c) => c.id)).toEqual(['vendors']);
+  });
 });
 
 describe('searchKeyword', () => {
