@@ -244,3 +244,62 @@ describe('KnowTheWay.record', () => {
     expect(() => KnowTheWay.record()).toThrow('Recording is disabled');
   });
 });
+
+describe('KnowTheWay under a base path', () => {
+  const setBase = (href: string) => {
+    const base = document.createElement('base');
+    base.href = href;
+    document.head.append(base);
+  };
+  afterEach(() => {
+    document.head.querySelectorAll('base').forEach((el) => el.remove());
+  });
+
+  it('resumes a saved run using the path relative to <base href>', async () => {
+    setBase('/knowtheway/');
+    setPath('/knowtheway/vendors/new');
+    addTarget('vendor-name-input');
+    sessionStorage.setItem('ktw:run', JSON.stringify({ guideId: 'add-vendor', stepIndex: 1, savedAt: Date.now() }));
+    const seen: string[] = [];
+
+    await KnowTheWay.init({ guides: { ...CONTENT, guides: [{ ...CONTENT.guides[0]!, steps: [
+      { path: '/vendors/new', target: 'vendor-add-btn', text: 'a', advanceOn: 'click' },
+      { path: '/vendors/new', target: 'vendor-name-input', text: 'b', advanceOn: 'next' },
+    ] }] }, navigate: (path) => void seen.push(path) });
+    await flush();
+
+    expect(highlighter.shows).toHaveLength(1);
+    expect(highlighter.shows[0]?.spec.index).toBe(1);
+    expect(seen).toEqual([]);
+  });
+
+  it('lets config.basePath override the detected base', async () => {
+    setBase('/other/');
+    setPath('/knowtheway/vendors');
+    addTarget('vendor-name-input');
+    sessionStorage.setItem('ktw:run', JSON.stringify({ guideId: 'add-vendor', stepIndex: 1, savedAt: Date.now() }));
+
+    await KnowTheWay.init({ guides: CONTENT, basePath: '/knowtheway' });
+    await flush();
+
+    expect(highlighter.shows[0]?.spec.index).toBe(1);
+  });
+
+  it('builds the default navigation target from the base path', async () => {
+    setBase('/knowtheway/');
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, pathname: '/knowtheway/', assign });
+    await KnowTheWay.init({ guides: CONTENT, timeoutMs: 10 });
+    await KnowTheWay.start('add-contact');
+    expect(assign).toHaveBeenCalledWith('/knowtheway/contacts');
+  });
+
+  it('passes app-relative paths to a host navigate function', async () => {
+    setBase('/knowtheway/');
+    setPath('/knowtheway/');
+    const navigate = vi.fn();
+    await KnowTheWay.init({ guides: CONTENT, timeoutMs: 10, navigate });
+    await KnowTheWay.start('add-contact');
+    expect(navigate).toHaveBeenCalledWith('/contacts');
+  });
+});

@@ -12,6 +12,8 @@ export interface KnowTheWayConfig {
   match?: (question: string, candidates: Candidate[]) => Promise<string | null>;
   t?: (key: string) => string;
   whyPhrases?: string[];
+  /** Path the app is served under, e.g. '/app'. Default: detected from the document's <base href>. */
+  basePath?: string;
   allowRecord?: boolean;
   timeoutMs?: number;
   matchThreshold?: number;

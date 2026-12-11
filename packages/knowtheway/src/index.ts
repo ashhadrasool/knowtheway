@@ -6,6 +6,7 @@ import { createDriverHighlighter } from './engine/highlighter';
 import { loadResumableRun } from './engine/run-store';
 import { GuideRunner, type RunnerEvent } from './engine/runner';
 import { Recorder } from './recorder/recorder';
+import { resolveBasePath, stripBasePath, withBasePath } from './routing/base-path';
 import { toCandidates } from './search/keyword';
 import { DEFAULT_MATCH_THRESHOLD, resolveQuestion } from './search/resolve';
 import type { Candidate, Content, Guide, KnowTheWayConfig } from './types';
@@ -60,6 +61,8 @@ interface Instance {
   content: Content;
   runner: GuideRunner;
   navigate: (path: string) => void | Promise<unknown>;
+  /** Current app-relative path: location.pathname without the base path. */
+  getPath: () => string;
   running: Guide | null;
   cleanups: (() => void)[];
   recorder: Recorder | null;
@@ -71,8 +74,6 @@ const EMPTY: Content = { pages: [], guides: [], reasons: [] };
 let instance: Instance | null = null;
 // bumped by init and destroy; an init whose value is stale stops after its fetch
 let generation = 0;
-
-const getPath = (): string => location.pathname;
 
 const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -165,7 +166,7 @@ function createHost(inst: Instance): WidgetHost {
 
 function startRecording(inst: Instance): void {
   if (inst.recorder) return;
-  const recorder = new Recorder(getPath, refreshRecorderView);
+  const recorder = new Recorder(inst.getPath, refreshRecorderView);
   inst.recorder = recorder;
   recorder.start();
   const stop = () => {
@@ -195,12 +196,15 @@ export const KnowTheWay: KnowTheWayApi = {
     const errors: string[] = [];
     try {
       injectGlobalStyles();
-      const navigate = config.navigate ?? ((path: string) => location.assign(path));
+      const base = resolveBasePath(config.basePath);
+      const getPath = () => stripBasePath(location.pathname, base);
+      const navigate = config.navigate ?? ((path: string) => location.assign(withBasePath(path, base)));
       const inst: Instance = {
         config,
         source: null,
         content: EMPTY,
         navigate,
+        getPath,
         running: null,
         cleanups: [],
         recorder: null,
@@ -229,7 +233,7 @@ export const KnowTheWay: KnowTheWayApi = {
         inst.cleanups.push(detachTooltips, () => window.removeEventListener('popstate', onPopState));
         setWidgetHost(createHost(inst));
 
-        const saved = loadResumableRun(inst.content, getPath());
+        const saved = loadResumableRun(inst.content, inst.getPath());
         const guide = saved && inst.content.guides.find((g) => g.id === saved.guideId);
         if (saved && guide) void startGuide(inst, guide, saved.stepIndex);
       }
@@ -267,7 +271,7 @@ export const KnowTheWay: KnowTheWayApi = {
   },
 
   routeChanged() {
-    instance?.runner.onRouteChange(getPath());
+    instance?.runner.onRouteChange(instance.getPath());
   },
 
   record() {
