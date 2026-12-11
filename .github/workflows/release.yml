@@ -36,7 +36,8 @@ jobs:
       - uses: changesets/action@v1
         with:
           # opens or updates the "Version Packages" PR; merging it bumps the version and publishes
-          version: npx changeset version && npm install --package-lock-only
+          # the action runs this without a shell, so the && chain lives in an npm script
+          version: npm run version-packages
           publish: ./scripts/publish.sh
           commit: Version packages
           title: Version packages
