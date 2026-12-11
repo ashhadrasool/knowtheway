@@ -16,6 +16,6 @@ if npm view "knowtheway@${version}" version >/dev/null 2>&1; then
 fi
 
 npm run build -w knowtheway
-npm publish -w knowtheway --provenance --access public
+npm publish -w knowtheway --provenance --access public --loglevel verbose
 # changesets/action reads this line to create the git tag and GitHub release
 echo "New tag: knowtheway@${version}"
