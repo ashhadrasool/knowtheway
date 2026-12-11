@@ -6,6 +6,15 @@ import { CONTENT, addTarget, fakeHighlighter, flush, q, setPath, widget } from '
 
 let warn: ReturnType<typeof vi.spyOn>;
 const recorders: Recorder[] = [];
+const urlDefined: ('createObjectURL' | 'revokeObjectURL')[] = [];
+
+function spyUrl(name: 'createObjectURL' | 'revokeObjectURL', impl: () => string | undefined) {
+  if (!(name in URL)) {
+    Object.defineProperty(URL, name, { value: () => undefined, configurable: true, writable: true });
+    urlDefined.push(name);
+  }
+  return vi.spyOn(URL, name as 'createObjectURL').mockImplementation(impl as () => string);
+}
 
 function newRecorder(): Recorder {
   const recorder = new Recorder(() => location.pathname);
@@ -22,6 +31,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  for (const name of urlDefined.splice(0)) delete (URL as unknown as Record<string, unknown>)[name];
   for (const recorder of recorders.splice(0)) recorder.stop();
   KnowTheWay.destroy();
   __setHighlighterForTests(null);
@@ -198,9 +209,8 @@ describe('KnowTheWay.record', () => {
 
   it('downloads recorded-guide.json and revokes the URL', async () => {
     document.body.append(document.createElement('know-the-way'));
-    const create = vi.fn(() => 'blob:test');
-    const revoke = vi.fn();
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }));
+    const create = spyUrl('createObjectURL', () => 'blob:test');
+    const revoke = spyUrl('revokeObjectURL', () => undefined);
     const names: string[] = [];
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
       names.push(this.download);
@@ -212,7 +222,27 @@ describe('KnowTheWay.record', () => {
     expect(create).toHaveBeenCalledOnce();
     expect(revoke).toHaveBeenCalledWith('blob:test');
     expect(document.querySelector('a[download]')).toBeNull();
+    expect(widget().querySelector('a[download]')).toBeNull();
     click.mockRestore();
+  });
+
+  it('keeps the download click away from the recorder and host page listeners', async () => {
+    document.body.append(document.createElement('know-the-way'));
+    spyUrl('createObjectURL', () => 'blob:test');
+    spyUrl('revokeObjectURL', () => undefined);
+    const host = document.querySelector('know-the-way');
+    const seen: boolean[] = [];
+    const onDocClick = (e: Event) => seen.push(e.composedPath().includes(host as Element));
+    document.addEventListener('click', onDocClick);
+    await KnowTheWay.init({ guides: CONTENT, allowRecord: true });
+    KnowTheWay.record();
+    widget().addEventListener('click', (e) => e.preventDefault());
+    q<HTMLButtonElement>('.ktw-recorder-download').click();
+    document.removeEventListener('click', onDocClick);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every(Boolean)).toBe(true);
+    expect(document.querySelector('.ktw-unlabeled')).toBeNull();
+    expect(JSON.parse(q('.ktw-recorder-json').textContent ?? '').steps).toEqual([]);
   });
 
   it('stops recording and removes the panel on destroy', async () => {

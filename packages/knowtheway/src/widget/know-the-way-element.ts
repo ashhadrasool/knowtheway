@@ -90,13 +90,14 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, 
   return el;
 }
 
-function downloadJson(filename: string, json: string): void {
+/** The link lives in the widget's shadow root so its click is never seen as a host-page click. */
+function downloadJson(root: ShadowRoot, filename: string, json: string): void {
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
   link.hidden = true;
-  document.body.append(link);
+  root.append(link);
   try {
     link.click();
   } finally {
@@ -201,7 +202,7 @@ class KnowTheWayElement extends Base {
       action('ktw-recorder-copy', 'ktw.recorder.copy', (view) => {
         void navigator.clipboard?.writeText?.(view.json())?.catch(() => undefined);
       }),
-      action('ktw-recorder-download', 'ktw.recorder.download', (view) => downloadJson(view.filename, view.json())),
+      action('ktw-recorder-download', 'ktw.recorder.download', (view) => downloadJson(this.root, view.filename, view.json())),
     );
     panel.append(make('p', 'ktw-recorder-title', this.s('ktw.recorder.title')), json, row);
     this.root.append(panel);
