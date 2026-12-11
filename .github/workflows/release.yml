@@ -28,6 +28,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run build
+      - run: node packages/knowtheway/scripts/size.mjs
+      - run: node packages/knowtheway/scripts/check-dist.mjs
       - uses: changesets/action@v1
         with:
           # opens or updates the "Version Packages" PR; merging it bumps the version and publishes

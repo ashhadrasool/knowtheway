@@ -91,11 +91,11 @@ Put a stable `data-guide` id on every element a guide can point at. Use ids, not
 
 ### 5. Write the content file
 
-Serve a JSON file (here `public/knowtheway.json`). The `$schema` line gives you editor validation and autocomplete.
+Serve a JSON file (here `public/knowtheway.json`). The `$schema` line gives you editor validation and autocomplete; its path is relative to the content file's location (here `public/`, so it goes up one level to reach `node_modules`).
 
 ```json
 {
-  "$schema": "./node_modules/knowtheway/schema/knowtheway.schema.json",
+  "$schema": "../node_modules/knowtheway/schema/knowtheway.schema.json",
   "pages": [
     { "id": "vendors", "path": "/vendors", "title": "Vendors",
       "keywords": ["suppliers", "partners"], "requires": "vendors.view" }
@@ -160,6 +160,7 @@ All fields except `guides` are optional.
 | `match` | `(question, candidates) => Promise<string \| null>` | none | Optional AI picker, see [AI matching](#ai-matching). |
 | `t` | `(key) => string` | content shown as written | Translate keys, see [Text and translation](#text-and-translation). |
 | `whyPhrases` | `string[]` | English phrases such as "why is", "why can't I", "greyed out", "disabled" | Phrases that switch the widget to "Why can't I click this?" mode. Pass your own for other languages. |
+| `basePath` | `string` | detected from `<base href>`, else none | Path the app is served under, such as `/app`. |
 | `allowRecord` | `boolean` | `false` | Allows the recorder. Use for development only. |
 | `timeoutMs` | `number` | `10000` | How long to wait for a step's element before showing "This step isn't available right now". |
 | `matchThreshold` | `number` | `0.5` | Keyword score below which `match` is asked. |
@@ -190,7 +191,7 @@ A step without `path` stays on the current page. A guide whose first step has a 
 
 Guide, reason and title text is plain text, never HTML. Markup is shown literally.
 
-Paths are compared with `location.pathname` as is. If your app is served under a sub-path (for example `/app/`), guides still run, but resuming a guide after a page reload does not work there. Serving at the domain root is recommended.
+Paths in the content file are app-relative. If your app is served under a base path (for example `/app/`), KnowTheWay detects it from `<base href>` and strips it before matching, and adds it back when it navigates without a `navigate` function. Your `navigate` function always receives the app-relative path (`/vendors`), which is what routers expect. Set `basePath` in the config to override the detection.
 
 ### Text and translation
 

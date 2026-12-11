@@ -5,6 +5,11 @@ set -euo pipefail
 
 version=$(node -p "require('./packages/knowtheway/package.json').version")
 
+if [ "${version}" = "0.0.0" ]; then
+  echo "version is still 0.0.0, refusing to publish"
+  exit 0
+fi
+
 if npm view "knowtheway@${version}" version >/dev/null 2>&1; then
   echo "knowtheway@${version} is already on npm, nothing to publish"
   exit 0
