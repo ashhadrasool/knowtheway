@@ -163,8 +163,15 @@ export class GuideRunner {
 
   private armAdvance(step: Step, el: HTMLElement, advance: () => void): void {
     if (step.advanceOn === 'click') {
-      el.addEventListener('click', advance, { once: true });
-      this.cleanups.push(() => el.removeEventListener('click', advance));
+      // the click may make the host router navigate; claim the transition now so that route change is not a pause,
+      // and advance after the event so a link's own handler still runs and cancels the browser's full-page navigation
+      const onClick = (): void => {
+        this.inFlight = this.generation;
+        const timer = setTimeout(advance, 0);
+        this.cleanups.push(() => clearTimeout(timer));
+      };
+      el.addEventListener('click', onClick, { once: true, capture: true });
+      this.cleanups.push(() => el.removeEventListener('click', onClick, { capture: true }));
     } else if (step.advanceOn.startsWith(APPEAR)) {
       this.watchFor(step.advanceOn.slice(APPEAR.length), advance);
     }

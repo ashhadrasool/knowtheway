@@ -266,6 +266,7 @@ describe('GuideRunner', () => {
     await t.runner.start(guide);
     add.click();
     add.click();
+    await flush();
     expect(t.runner.active).toEqual({ guideId: 'add-vendor', index: 1 });
     addTarget('later');
     await flush();
@@ -343,6 +344,7 @@ describe('GuideRunner', () => {
     const hidesBefore = t.highlighter.hides;
 
     add.click();
+    await flush();
     expect(t.runner.active).toEqual({ guideId: 'add-vendor', index: 1 });
     expect(t.highlighter.hides).toBe(hidesBefore + 1);
     expect(sessionStorage.getItem('ktw:run')).not.toBeNull();
@@ -354,6 +356,46 @@ describe('GuideRunner', () => {
 
     addTarget('vendor-name');
     await flush();
+    expect(t.highlighter.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not pause when a click step\'s own router navigation finishes before the click advances', async () => {
+    const t = setup('/vendors', 1000);
+    const add = addTarget('add-vendor');
+    const guide: Guide = {
+      ...addVendor,
+      steps: [addVendor.steps[0]!, { ...addVendor.steps[1]!, path: '/vendors/new' }, addVendor.steps[2]!],
+    };
+    await t.runner.start(guide);
+
+    add.click();
+    // the host router navigates during the click and the old view is gone
+    add.remove();
+    t.setPath('/vendors/new');
+    t.runner.onRouteChange('/vendors/new');
+    expect(t.navigate).not.toHaveBeenCalled();
+    expect(t.events.map((e) => e.type)).toEqual(['step']);
+
+    await flush();
+    const name = addTarget('vendor-name');
+    await flush();
+    expect(t.events.map((e) => e.type)).toEqual(['step', 'step']);
+    expect(t.shows[t.shows.length - 1]?.el).toBe(name);
+    expect(t.navigate).not.toHaveBeenCalled();
+  });
+
+  it('does not advance a click step when the guide exits before the deferred advance', async () => {
+    const t = setup('/vendors', 1000);
+    const add = addTarget('add-vendor');
+    addTarget('vendor-name');
+    await t.runner.start(addVendor);
+
+    add.click();
+    t.runner.exit();
+    await flush();
+    await flush();
+    expect(t.runner.active).toBeNull();
+    expect(t.events.map((e) => e.type)).toEqual(['step', 'exit']);
     expect(t.highlighter.show).toHaveBeenCalledTimes(1);
   });
 
