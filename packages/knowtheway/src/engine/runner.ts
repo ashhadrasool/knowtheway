@@ -93,7 +93,8 @@ export class GuideRunner {
   }
 
   private readonly onKeydown = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') this.exit();
+    // Escape while an IME is composing cancels the composition, not the guide
+    if (e.key === 'Escape' && !e.isComposing) this.exit();
   };
 
   /** Starts a new transition: invalidates pending work and removes step listeners. */

@@ -54,6 +54,13 @@ describe('<know-the-way>', () => {
     expect(widget().activeElement).toBe(q('.ktw-input'));
   });
 
+  it('keeps the panel open on Escape while an IME is composing', async () => {
+    await init();
+    openPanel();
+    q('.ktw-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+    expect(q('.ktw-panel').hidden).toBe(false);
+  });
+
   it('closes the panel on Escape and returns focus to the button', async () => {
     await init();
     openPanel();
@@ -202,6 +209,14 @@ describe('<know-the-way>', () => {
       buttonsByText("Why can't I click this?")[0]?.click();
       plain.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       expect(message()).toBe('No reason was provided for this control.');
+    });
+
+    it('stays in why mode on Escape while an IME is composing', async () => {
+      await init();
+      openPanel();
+      buttonsByText("Why can't I click this?")[0]?.click();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+      expect(document.documentElement.classList.contains('ktw-why-mode')).toBe(true);
     });
 
     it('is cancelled by Escape and lets the next click through', async () => {

@@ -180,6 +180,15 @@ describe('GuideRunner', () => {
     expect(t.events.filter((e) => e.type === 'exit')).toHaveLength(1);
   });
 
+  it('ignores Escape while an IME is composing', async () => {
+    const t = setup('/vendors');
+    addTarget('add-vendor');
+    await t.runner.start(addVendor);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true }));
+    expect(t.runner.active).toEqual({ guideId: 'add-vendor', index: 0 });
+    expect(t.events.map((e) => e.type)).toEqual(['step']);
+  });
+
   it('exits the active guide before starting another', async () => {
     const t = setup('/vendors');
     addTarget('add-vendor');

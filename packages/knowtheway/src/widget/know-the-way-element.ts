@@ -121,7 +121,8 @@ class KnowTheWayElement extends Base {
       if (e.key === 'Enter') void this.search(this.input.value);
     });
     this.panel.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
+      // Escape while an IME is composing only cancels the composition
+      if (e.key !== 'Escape' || e.isComposing) return;
       // handled here: a running guide's own Escape listener must not also exit it
       e.stopPropagation();
       this.closePanel(true);
@@ -358,7 +359,7 @@ class KnowTheWayElement extends Base {
   };
 
   private readonly onWhyKey = (e: KeyboardEvent): void => {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || e.isComposing) return;
     e.stopPropagation();
     this.stopWhy();
     this.setMessage(null);
