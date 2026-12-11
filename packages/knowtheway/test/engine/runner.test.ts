@@ -425,6 +425,13 @@ describe('GuideRunner', () => {
     expect(t.events[t.events.length - 1]).toEqual({ type: 'exit', guideId: 'add-vendor' });
     expect(sessionStorage.getItem('ktw:run')).toBeNull();
   });
+  it('builds English popover labels by default', async () => {
+    const t = setup('/vendors');
+    addTarget('add-vendor');
+    await t.runner.start(addVendor);
+    expect(t.lastSpec().labels).toEqual({ next: 'Next', back: 'Back', exit: 'Exit', progress: '1 of 3' });
+  });
+
   describe('multi-page resume', () => {
     const twoPages: Guide = {
       id: 'two-pages',

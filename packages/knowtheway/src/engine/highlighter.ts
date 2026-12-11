@@ -6,6 +6,8 @@ export interface PopoverSpec {
   total: number;
   showNext: boolean;
   showBack: boolean;
+  /** Translated button labels and progress text, such as "2 of 3". */
+  labels: { next: string; back: string; exit: string; progress: string };
   onNext(): void;
   onBack(): void;
   onExit(): void;
@@ -33,12 +35,12 @@ export function createDriverHighlighter(): Highlighter {
           // driver.js writes description as HTML; pass a placeholder and set plain text on render
           description: ' ',
           showProgress: true,
-          progressText: `${spec.index + 1} of ${spec.total}`,
+          progressText: spec.labels.progress,
           showButtons: ['next', 'previous', 'close'],
           disableButtons: [],
-          nextBtnText: 'Next',
-          prevBtnText: 'Back',
-          closeBtnLabel: 'Exit',
+          nextBtnText: spec.labels.next,
+          prevBtnText: spec.labels.back,
+          closeBtnLabel: spec.labels.exit,
           onNextClick: () => spec.onNext(),
           onPrevClick: () => spec.onBack(),
           onCloseClick: () => spec.onExit(),

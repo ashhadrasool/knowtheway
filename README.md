@@ -197,6 +197,8 @@ Paths in the content file are app-relative. If your app is served under a base p
 
 If `t` is not supplied, content strings are shown as written. If `t` is supplied, every human-readable content string is a key passed to `t`: page and guide `title`, each `keywords` entry, step `text` and reason `text`. Search, the candidates sent to `match` and the display all use the translated strings. Widget labels also go through `t` (keys start with `ktw.`) and fall back to English when `t` returns the key unchanged. Call `KnowTheWay.refresh()` after the language changes.
 
+The step popover uses `ktw.popover.next` ("Next"), `ktw.popover.back` ("Back"), `ktw.popover.exit` ("Exit", the close button's label) and `ktw.popover.progress` ("{n} of {total}"). `{n}` and `{total}` are filled in after translation, so keep them in your translated text. The other widget keys are `ktw.button.label`, `ktw.panel.label`, `ktw.search.label`, `ktw.search.placeholder`, `ktw.search.none`, `ktw.result.page` ("Go to {title}"), `ktw.why.button`, `ktw.why.prompt`, `ktw.why.none`, `ktw.why.showMe`, `ktw.step.announce` ("Step {n} of {total}: {text}"), `ktw.step.missing`, `ktw.step.paused`, `ktw.step.retry`, `ktw.step.resume`, `ktw.step.exit`, `ktw.recorder.title`, `ktw.recorder.stop`, `ktw.recorder.copy` and `ktw.recorder.download`.
+
 ## Disabled reasons
 
 On a disabled control, set `data-guide-disabled-reason="<reasonId>"` and remove it when the control is enabled:

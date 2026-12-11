@@ -18,6 +18,7 @@ import {
   setWidgetHost,
   type WidgetHost,
 } from './widget/know-the-way-element';
+import { uiText } from './widget/strings';
 import { injectGlobalStyles, removeGlobalStyles } from './widget/styles';
 import { highlighterForTests } from './internal/test-hooks';
 
@@ -214,6 +215,7 @@ export const KnowTheWay: KnowTheWayApi = {
           getPath,
           timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
           onEvent: (event) => onRunnerEvent(inst, event),
+          text: (key, vars) => uiText(config.t, key, vars),
         }),
       };
       instance = inst;

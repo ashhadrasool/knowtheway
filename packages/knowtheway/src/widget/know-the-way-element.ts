@@ -1,6 +1,6 @@
-import { NO_REASON_TEXT } from '../disabled/reasons';
 import type { Resolution } from '../search/resolve';
 import type { Candidate, Reason } from '../types';
+import { uiText } from './strings';
 import { PANEL_CSS } from './styles';
 
 /** What the element needs from an initialized KnowTheWay instance. */
@@ -32,29 +32,6 @@ export type WidgetEvent =
   | { type: 'paused' }
   | { type: 'ended' }
   | { type: 'refresh' };
-
-const STRINGS: Record<string, string> = {
-  'ktw.button.label': 'Help',
-  'ktw.panel.label': 'Help',
-  'ktw.search.label': 'Search help',
-  'ktw.search.placeholder': 'Ask how to do something',
-  'ktw.search.none': "I couldn't find that.",
-  'ktw.result.page': 'Go to {title}',
-  'ktw.why.button': "Why can't I click this?",
-  'ktw.why.prompt': 'Click the control you want to know about. Press Esc to cancel.',
-  'ktw.why.none': NO_REASON_TEXT,
-  'ktw.why.showMe': 'Show me',
-  'ktw.step.announce': 'Step {n} of {total}: {text}',
-  'ktw.step.missing': "This step isn't available right now",
-  'ktw.step.paused': 'The guide is paused.',
-  'ktw.step.retry': 'Retry',
-  'ktw.step.resume': 'Resume',
-  'ktw.step.exit': 'Exit',
-  'ktw.recorder.title': 'Recording guide',
-  'ktw.recorder.stop': 'Stop',
-  'ktw.recorder.copy': 'Copy',
-  'ktw.recorder.download': 'Download',
-};
 
 let host: WidgetHost | null = null;
 let recorderView: RecorderView | null = null;
@@ -256,13 +233,11 @@ class KnowTheWayElement extends Base {
   }
 
   private s(key: string): string {
-    const translated = host?.t?.(key);
-    // hosts' translators often echo unknown keys; fall back to English then
-    return translated && translated !== key ? translated : (STRINGS[key] ?? key);
+    return uiText(host?.t, key);
   }
 
   private format(key: string, vars: Record<string, string | number>): string {
-    return this.s(key).replace(/\{(\w+)\}/g, (whole, name: string) => (name in vars ? String(vars[name]) : whole));
+    return uiText(host?.t, key, vars);
   }
 
   private openPanel(focusInput = true): void {

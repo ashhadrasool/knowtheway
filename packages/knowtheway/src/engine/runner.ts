@@ -1,6 +1,7 @@
 import { isPattern, matchPath } from '../routing/match-path';
 import type { Guide, Step } from '../types';
-import type { Highlighter } from './highlighter';
+import { uiText, type UiText } from '../widget/strings';
+import type { Highlighter, PopoverSpec } from './highlighter';
 import { clearRun, saveRun } from './run-store';
 import { findVisibleTarget, waitForTarget } from './wait-for';
 
@@ -17,6 +18,8 @@ export interface RunnerDeps {
   getPath: () => string;
   timeoutMs: number;
   onEvent: (e: RunnerEvent) => void;
+  /** Translates popover labels (`ktw.popover.*`). Default: English. */
+  text?: UiText;
 }
 
 const APPEAR = 'appear:';
@@ -153,6 +156,7 @@ export class GuideRunner {
       total: guide.steps.length,
       showNext: step.advanceOn === 'next',
       showBack: index > 0,
+      labels: this.popoverLabels(index, guide.steps.length),
       onNext: ifCurrent(() => void this.next()),
       onBack: ifCurrent(() => void this.back()),
       // not generation-bound: exit is idempotent and must work while the next step loads
@@ -160,6 +164,16 @@ export class GuideRunner {
     });
     this.deps.onEvent({ type: 'step', guideId: guide.id, index });
     this.armAdvance(guide, index, el, ifCurrent(() => void this.next()));
+  }
+
+  private popoverLabels(index: number, total: number): PopoverSpec['labels'] {
+    const text = this.deps.text ?? ((key, vars) => uiText(undefined, key, vars));
+    return {
+      next: text('ktw.popover.next'),
+      back: text('ktw.popover.back'),
+      exit: text('ktw.popover.exit'),
+      progress: text('ktw.popover.progress', { n: index + 1, total }),
+    };
   }
 
   private armAdvance(guide: Guide, index: number, el: HTMLElement, advance: () => void): void {

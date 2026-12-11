@@ -172,6 +172,30 @@ describe('KnowTheWay.init', () => {
   });
 });
 
+describe('KnowTheWay popover labels', () => {
+  it('translates popover buttons and progress through t', async () => {
+    setPath('/vendors');
+    addTarget('vendor-add-btn');
+    const german: Record<string, string> = {
+      'ktw.popover.next': 'Weiter',
+      'ktw.popover.back': 'Zurück',
+      'ktw.popover.exit': 'Beenden',
+      'ktw.popover.progress': 'Schritt {n} von {total}',
+    };
+    await KnowTheWay.init({ guides: CONTENT, t: (key) => german[key] ?? key });
+    await KnowTheWay.start('add-vendor');
+    expect(highlighter.shows[0]?.spec.labels).toEqual({ next: 'Weiter', back: 'Zurück', exit: 'Beenden', progress: 'Schritt 1 von 3' });
+  });
+
+  it('falls back to English when t echoes the key', async () => {
+    setPath('/vendors');
+    addTarget('vendor-add-btn');
+    await KnowTheWay.init({ guides: CONTENT, t: (key) => key });
+    await KnowTheWay.start('add-vendor');
+    expect(highlighter.shows[0]?.spec.labels).toEqual({ next: 'Next', back: 'Back', exit: 'Exit', progress: '1 of 3' });
+  });
+});
+
 describe('KnowTheWay.start', () => {
   it('returns false for an unknown guide', async () => {
     await KnowTheWay.init({ guides: CONTENT });

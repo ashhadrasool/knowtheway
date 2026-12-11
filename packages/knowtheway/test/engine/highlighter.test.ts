@@ -16,6 +16,7 @@ function makeSpec(overrides: Partial<PopoverSpec> = {}): PopoverSpec {
     total: 3,
     showNext: true,
     showBack: true,
+    labels: { next: 'Next', back: 'Back', exit: 'Exit', progress: '2 of 3' },
     onNext: vi.fn(),
     onBack: vi.fn(),
     onExit: vi.fn(),
@@ -77,6 +78,15 @@ describe('createDriverHighlighter', () => {
 
     query('.driver-popover-close-btn')?.click();
     expect(spec.onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the labels from the spec', async () => {
+    highlighter.show(makeTarget(), makeSpec({ labels: { next: 'Weiter', back: 'Zurück', exit: 'Beenden', progress: '2 von 3' } }));
+    await settle();
+    expect(query('.driver-popover-next-btn')?.textContent).toBe('Weiter');
+    expect(query('.driver-popover-prev-btn')?.textContent).toBe('Zurück');
+    expect(query('.driver-popover-close-btn')?.getAttribute('aria-label')).toBe('Beenden');
+    expect(query('.driver-popover-progress-text')?.textContent).toBe('2 von 3');
   });
 
   it('removes the popover on hide', async () => {
