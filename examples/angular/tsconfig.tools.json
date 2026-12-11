@@ -1,0 +1,13 @@
+/* Node-side files: the page map script, its spec, Playwright tests and tool configs. */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": [
+    "scripts/**/*.ts",
+    "e2e/**/*.ts",
+    "playwright.config.ts",
+    "vitest.config.mts"
+  ]
+}

@@ -1,0 +1,122 @@
+{
+  "$schema": "../../../packages/knowtheway/schema/knowtheway.schema.json",
+  "pages": [
+    {
+      "id": "home",
+      "path": "/",
+      "title": "Home",
+      "keywords": [
+        "start",
+        "welcome"
+      ]
+    },
+    {
+      "id": "vendors",
+      "path": "/vendors",
+      "title": "Vendors",
+      "keywords": [
+        "partners",
+        "list"
+      ],
+      "requires": "vendors.view"
+    },
+    {
+      "id": "vendors-new",
+      "path": "/vendors/new",
+      "title": "New vendor form",
+      "requires": "vendors.edit"
+    },
+    {
+      "id": "vendors-id",
+      "path": "/vendors/:id",
+      "title": "Vendor details",
+      "keywords": [
+        "contact",
+        "report"
+      ],
+      "requires": "vendors.view"
+    },
+    {
+      "id": "settings",
+      "path": "/settings",
+      "title": "Settings",
+      "keywords": [
+        "preferences",
+        "email"
+      ],
+      "requires": "settings.view"
+    }
+  ],
+  "guides": [
+    {
+      "id": "add-vendor",
+      "title": "Add a vendor",
+      "keywords": [
+        "new vendor",
+        "create vendor"
+      ],
+      "requires": "vendors.edit",
+      "steps": [
+        {
+          "path": "/vendors",
+          "target": "vendor-add-btn",
+          "text": "Click Add vendor to start.",
+          "advanceOn": "click"
+        },
+        {
+          "path": "/vendors/new",
+          "target": "vendor-name-input",
+          "text": "Type the vendor name.",
+          "advanceOn": "next"
+        },
+        {
+          "path": "/vendors/new",
+          "target": "vendor-save-btn",
+          "text": "Click Save.",
+          "advanceOn": "click",
+          "testSkipClick": true
+        }
+      ]
+    },
+    {
+      "id": "add-contact",
+      "title": "Add a primary contact",
+      "keywords": [
+        "vendor contact",
+        "send report"
+      ],
+      "requires": "vendors.edit",
+      "steps": [
+        {
+          "path": "/vendors",
+          "target": "vendor-row",
+          "text": "Click any vendor.",
+          "advanceOn": "click"
+        },
+        {
+          "path": "/vendors/:id",
+          "target": "vendor-contact-btn",
+          "text": "Click Add contact.",
+          "advanceOn": "appear:contact-dialog"
+        },
+        {
+          "target": "contact-save-btn",
+          "text": "Type the contact's name, then click Save.",
+          "advanceOn": "click",
+          "testSkipClick": true
+        }
+      ]
+    }
+  ],
+  "reasons": [
+    {
+      "id": "needs-contact",
+      "text": "Add a primary contact first.",
+      "guide": "add-contact"
+    },
+    {
+      "id": "no-access",
+      "text": "You don't have access."
+    }
+  ]
+}
