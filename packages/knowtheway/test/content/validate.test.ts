@@ -3,7 +3,10 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { validateContent } from '../../src/content/validate';
 
-function sample() {
+type Loose = { id: string; title: string; steps: Record<string, unknown>[] };
+type Sample = { pages: unknown[]; guides: Loose[]; reasons: Record<string, unknown>[] };
+
+function sample(): Sample {
   return {
     pages: [{ id: 'vendors', path: '/vendors', title: 'Vendors', keywords: ['suppliers'] }],
     guides: [
@@ -40,7 +43,7 @@ describe('validateContent', () => {
 
   it('drops a duplicate guide id', () => {
     const input = sample();
-    input.guides.push({ ...input.guides[0] });
+    input.guides.push({ ...input.guides[0]! });
     const { content, errors } = validateContent(input);
     expect(content.guides).toHaveLength(1);
     expect(errors.some((e) => e.includes('duplicate guide id "add-vendor"'))).toBe(true);
@@ -48,7 +51,7 @@ describe('validateContent', () => {
 
   it('drops a guide with an invalid advanceOn', () => {
     const input = sample();
-    input.guides[0].steps[1].advanceOn = 'hover';
+    input.guides[0]!.steps[1]!.advanceOn = 'hover';
     const { content, errors } = validateContent(input);
     expect(content.guides).toHaveLength(0);
     expect(errors.some((e) => e.includes('add-vendor'))).toBe(true);
@@ -56,7 +59,7 @@ describe('validateContent', () => {
 
   it('accepts advanceOn appear:<id>', () => {
     const input = sample();
-    input.guides[0].steps[1].advanceOn = 'appear:vendor-dialog';
+    input.guides[0]!.steps[1]!.advanceOn = 'appear:vendor-dialog';
     const { content, errors } = validateContent(input);
     expect(errors).toEqual([]);
     expect(content.guides).toHaveLength(1);
@@ -64,7 +67,7 @@ describe('validateContent', () => {
 
   it('drops a guide whose first step path is a pattern', () => {
     const input = sample();
-    input.guides[0].steps[0].path = '/vendors/:id';
+    input.guides[0]!.steps[0]!.path = '/vendors/:id';
     const { content, errors } = validateContent(input);
     expect(content.guides).toHaveLength(0);
     expect(errors.some((e) => e.includes('first step path is a pattern'))).toBe(true);
@@ -72,7 +75,7 @@ describe('validateContent', () => {
 
   it('accepts a pattern path on a later step', () => {
     const input = sample();
-    input.guides[0].steps[1].path = '/vendors/:id';
+    input.guides[0]!.steps[1]!.path = '/vendors/:id';
     const { content, errors } = validateContent(input);
     expect(errors).toEqual([]);
     expect(content.guides).toHaveLength(1);
@@ -80,7 +83,7 @@ describe('validateContent', () => {
 
   it('keeps a reason but removes an unknown guide reference', () => {
     const input = sample();
-    input.reasons[0].guide = 'missing';
+    input.reasons[0]!.guide = 'missing';
     const { content, errors } = validateContent(input);
     expect(content.reasons).toHaveLength(2);
     expect(content.reasons[0]).not.toHaveProperty('guide');
@@ -89,7 +92,7 @@ describe('validateContent', () => {
 
   it('drops a guide with zero steps', () => {
     const input = sample();
-    input.guides[0].steps = [];
+    input.guides[0]!.steps = [];
     const { content, errors } = validateContent(input);
     expect(content.guides).toHaveLength(0);
     expect(errors.some((e) => e.includes('add-vendor'))).toBe(true);

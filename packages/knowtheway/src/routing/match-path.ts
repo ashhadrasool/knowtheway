@@ -3,7 +3,7 @@ const DIGITS = /^\d+$/;
 const LONG_HEX = /^[0-9a-f]{12,}$/i;
 
 function segmentsOf(path: string): string[] {
-  const clean = path.split('#')[0].split('?')[0];
+  const clean = path.split('#')[0]?.split('?')[0] ?? '';
   return clean.split('/').filter((segment) => segment !== '');
 }
 
