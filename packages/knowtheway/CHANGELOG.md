@@ -1,5 +1,11 @@
 # knowtheway
 
+## 0.3.0
+
+### Minor Changes
+
+- 2958b31: Added a mic button to the search box that turns one spoken question into a search, using the browser's built-in speech recognition. Hide it with `voice: false`.
+
 ## 0.2.0
 
 ### Minor Changes
