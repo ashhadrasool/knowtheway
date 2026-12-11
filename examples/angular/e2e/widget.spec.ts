@@ -126,3 +126,39 @@ test('exits a running guide on Escape', async ({ page }) => {
   await expect(page.locator('.driver-popover')).toHaveCount(0);
   await expect(page.locator(guide('vendor-add-btn'))).not.toHaveClass(HIGHLIGHT);
 });
+
+test('turns a spoken question into a search', async ({ page }) => {
+  // Real recognition needs a microphone and a speech service; this one hears "add vendor" as soon as it starts.
+  await page.addInitScript(() => {
+    class ScriptedRecognition {
+      lang = '';
+      continuous = true;
+      interimResults = false;
+      onresult: ((e: unknown) => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      start(): void {
+        setTimeout(() => {
+          const result = Object.assign([{ transcript: 'add vendor' }], { isFinal: true });
+          this.onresult?.({ resultIndex: 0, results: [result] });
+          this.onend?.();
+        }, 50);
+      }
+      abort(): void {
+        this.onend?.();
+      }
+    }
+    // Chrome has both names and the widget prefers the standard one
+    Object.assign(window, { SpeechRecognition: ScriptedRecognition, webkitSpeechRecognition: ScriptedRecognition });
+  });
+  await openApp(page);
+  await page.locator('.ktw-launcher').click();
+
+  const mic = page.getByRole('button', { name: 'Speak your question' });
+  await expect(mic).toBeVisible();
+  await mic.click();
+
+  await expect(page.locator('.ktw-input')).toHaveValue('add vendor');
+  await expect(result(page, 'Add a vendor')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Speak your question' })).toHaveAttribute('aria-pressed', 'false');
+});
