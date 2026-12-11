@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Publishes knowtheway to npm unless this version is already there, so a push to main that
+# carries no version bump is a no-op instead of a failed `npm publish`.
+set -euo pipefail
+
+version=$(node -p "require('./packages/knowtheway/package.json').version")
+
+if npm view "knowtheway@${version}" version >/dev/null 2>&1; then
+  echo "knowtheway@${version} is already on npm, nothing to publish"
+  exit 0
+fi
+
+npm run build -w knowtheway
+npm publish -w knowtheway --provenance --access public
+# changesets/action reads this line to create the git tag and GitHub release
+echo "New tag: knowtheway@${version}"

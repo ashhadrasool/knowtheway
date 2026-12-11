@@ -7,6 +7,8 @@
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "jsdelivr": "./dist/knowtheway.iife.js",
+  "unpkg": "./dist/knowtheway.iife.js",
   "exports": {
     ".": {
       "import": {
@@ -31,12 +33,14 @@
   },
   "files": [
     "schema",
-    "dist"
+    "dist",
+    "LICENSE"
   ],
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "build": "rm -rf dist && tsup"
+    "build": "rm -rf dist && tsup",
+    "prepack": "cp ../../README.md README.md"
   },
   "peerDependencies": {
     "@playwright/test": ">=1.40"
@@ -54,5 +58,11 @@
   },
   "dependencies": {
     "driver.js": "^1.14.0"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ashhadrasool/knowtheway.git",
+    "directory": "packages/knowtheway"
+  },
+  "homepage": "https://github.com/ashhadrasool/knowtheway#readme"
 }

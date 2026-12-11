@@ -14,7 +14,7 @@ export function provideKnowTheWay() {
     const roles = inject(RoleService);
 
     void KnowTheWay.init({
-      guides: '/knowtheway.json',
+      guides: 'knowtheway.json',
       navigate: (path) => router.navigateByUrl(path),
       canSee: (item) => roles.can(item.requires),
       allowRecord: !environment.production,

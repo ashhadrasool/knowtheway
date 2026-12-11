@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+concurrency: ${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+  contents: write
+  pull-requests: write
+  # npm trusted publishing (OIDC) and provenance
+  id-token: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or newer and Node 22.14 or newer (npm docs, checked 2026-12-11).
+      # Node 24 normally ships a new enough npm; this step makes the requirement explicit.
+      - run: npm install -g npm@^11.5.1
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - uses: changesets/action@v1
+        with:
+          # opens or updates the "Version Packages" PR; merging it bumps the version and publishes
+          version: npx changeset version && npm install --package-lock-only
+          publish: ./scripts/publish.sh
+          commit: Version packages
+          title: Version packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # no NPM_TOKEN on purpose: npm authenticates through the trusted publisher on npmjs.com
