@@ -1,5 +1,5 @@
 // Loads the built ESM and CJS entries in plain Node and fails if either cannot load or still imports CSS.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const dist = new URL('../dist/', import.meta.url);
@@ -9,6 +9,12 @@ const CSS_IMPORT = /(?:\bimport\b[^;]*?|\brequire\()\s*["'][^"']*\.css["']/;
 for (const file of ['index.js', 'index.cjs']) {
   const source = readFileSync(new URL(file, dist), 'utf8');
   if (CSS_IMPORT.test(source)) failures.push(`${file} still imports a .css file`);
+}
+
+if (!existsSync(new URL('testing.js', dist))) failures.push('testing.js is missing from dist');
+for (const file of ['index.js', 'index.cjs', 'knowtheway.iife.js']) {
+  const source = readFileSync(new URL(file, dist), 'utf8');
+  if (/@playwright\/test|testing\.(c?js)/.test(source)) failures.push(`${file} references the Playwright testing helper`);
 }
 
 async function check(label, load) {

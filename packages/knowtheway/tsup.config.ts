@@ -17,6 +17,13 @@ export default defineConfig([
     noExternal: ['driver.js/dist/driver.css'],
   },
   {
+    // Node-side Playwright helper: not part of the browser bundles, and @playwright/test stays an optional peer
+    entry: { testing: 'testing/check-guides.ts' },
+    format: ['esm', 'cjs'],
+    dts: true,
+    external: ['@playwright/test'],
+  },
+  {
     // src/iife.ts assigns the facade to globalThis.KnowTheWay; no globalName, so nothing wraps or overwrites it
     entry: { 'knowtheway.iife': 'src/iife.ts' },
     format: ['iife'],
