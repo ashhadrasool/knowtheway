@@ -1,12 +1,7 @@
-import { isPattern, matchPath } from '../routing/match-path';
+import { pathsOverlap } from '../routing/match-path';
 import type { Content, Guide, Page, Step } from '../types';
 
 type Item = Page | Guide | Step;
-
-function pageCoversStep(page: Page, stepPath: string): boolean {
-  if (isPattern(stepPath)) return page.path === stepPath;
-  return matchPath(page.path, stepPath);
-}
 
 export function visibleContent(content: Content, canSee?: (item: Item) => boolean): Content {
   if (!canSee) return content;
@@ -27,7 +22,7 @@ export function visibleContent(content: Content, canSee?: (item: Item) => boolea
     return guide.steps.every(
       (step) =>
         safe(step) &&
-        !(step.path !== undefined && hiddenPages.some((page) => pageCoversStep(page, step.path as string))),
+        !(step.path !== undefined && hiddenPages.some((page) => pathsOverlap(step.path as string, page.path))),
     );
   });
 

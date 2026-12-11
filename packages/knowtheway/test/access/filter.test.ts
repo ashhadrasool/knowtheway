@@ -59,6 +59,22 @@ describe('visibleContent', () => {
     expect(visibleContent(c, (i: Item) => i.requires !== 'x').guides).toEqual([]);
   });
 
+  it('hides a guide when a renamed-param page is hidden', () => {
+    const c = content(
+      [guide({ steps: [{ path: '/vendors/:id', target: '#a', text: 'a', advanceOn: 'click' }] })],
+      [{ id: 'p', path: '/vendors/:vendorId', title: 'V', requires: 'x' }],
+    );
+    expect(visibleContent(c, (i: Item) => i.requires !== 'x').guides).toEqual([]);
+  });
+
+  it('hides a guide when a literal page under the pattern is hidden', () => {
+    const c = content(
+      [guide({ steps: [{ path: '/vendors/:id', target: '#a', text: 'a', advanceOn: 'click' }] })],
+      [{ id: 'p', path: '/vendors/new', title: 'V', requires: 'x' }],
+    );
+    expect(visibleContent(c, (i: Item) => i.requires !== 'x').guides).toEqual([]);
+  });
+
   it('matches a concrete step path against a pattern page', () => {
     const c = content(
       [guide({ steps: [{ path: '/vendors/42', target: '#a', text: 'a', advanceOn: 'click' }] })],

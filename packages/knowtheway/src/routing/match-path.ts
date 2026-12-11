@@ -26,6 +26,29 @@ export function isPattern(path: string): boolean {
   return segmentsOf(path).some((segment) => segment === '*' || segment.startsWith(':'));
 }
 
+function segmentsOverlap(a: string, b: string): boolean {
+  return a.startsWith(':') || b.startsWith(':') || a === b;
+}
+
+export function pathsOverlap(a: string, b: string): boolean {
+  const aSegments = segmentsOf(a);
+  const bSegments = segmentsOf(b);
+  const aWild = aSegments[aSegments.length - 1] === '*';
+  const bWild = bSegments[bSegments.length - 1] === '*';
+  const aFixed = aWild ? aSegments.slice(0, -1) : aSegments;
+  const bFixed = bWild ? bSegments.slice(0, -1) : bSegments;
+
+  if (!aWild && !bWild && aFixed.length !== bFixed.length) return false;
+  if (aWild && !bWild && bFixed.length <= aFixed.length) return false;
+  if (bWild && !aWild && aFixed.length <= bFixed.length) return false;
+
+  const shared = Math.min(aFixed.length, bFixed.length);
+  for (let i = 0; i < shared; i++) {
+    if (!segmentsOverlap(aFixed[i] as string, bFixed[i] as string)) return false;
+  }
+  return true;
+}
+
 function isIdLike(segment: string): boolean {
   return DIGITS.test(segment) || UUID.test(segment) || LONG_HEX.test(segment);
 }
