@@ -29,6 +29,38 @@ export function attachReasonTooltips(reasons: () => Reason[], root: HTMLElement 
 
   let active: Element | null = null;
 
+  // Only observes while a tooltip is shown, and reacts only to changes that concern the active control.
+  const observer = new MutationObserver((records) => {
+    if (!active) return;
+    const concerned =
+      !active.isConnected ||
+      records.some((record) => record.type === 'attributes' && record.target === active);
+    if (!concerned) return;
+    if (!active.isConnected || !active.hasAttribute(ATTR)) hide();
+    else render(active);
+  });
+  const observed: Node = root instanceof Document ? root.documentElement : root;
+  const observeOptions: MutationObserverInit = {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: [ATTR],
+  };
+
+  const addDescribedBy = (el: Element): void => {
+    const tokens = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+    if (!tokens.includes(tooltip.id)) tokens.push(tooltip.id);
+    el.setAttribute('aria-describedby', tokens.join(' '));
+  };
+
+  const removeDescribedBy = (el: Element): void => {
+    const tokens = (el.getAttribute('aria-describedby') ?? '')
+      .split(/\s+/)
+      .filter((token) => token && token !== tooltip.id);
+    if (tokens.length) el.setAttribute('aria-describedby', tokens.join(' '));
+    else el.removeAttribute('aria-describedby');
+  };
+
   const holderOf = (node: EventTarget | null): Element | null =>
     node instanceof Element ? node.closest(`[${ATTR}]`) : null;
 
@@ -43,15 +75,17 @@ export function attachReasonTooltips(reasons: () => Reason[], root: HTMLElement 
   };
 
   const show = (holder: Element): void => {
-    if (active && active !== holder) active.removeAttribute('aria-describedby');
+    if (active && active !== holder) removeDescribedBy(active);
     active = holder;
     render(holder);
     if (!tooltip.isConnected) doc.body.appendChild(tooltip);
-    holder.setAttribute('aria-describedby', tooltip.id);
+    addDescribedBy(holder);
+    observer.observe(observed, observeOptions);
   };
 
   const hide = (): void => {
-    active?.removeAttribute('aria-describedby');
+    observer.disconnect();
+    if (active) removeDescribedBy(active);
     active = null;
     tooltip.remove();
   };
@@ -87,23 +121,11 @@ export function attachReasonTooltips(reasons: () => Reason[], root: HTMLElement 
     hide();
   };
 
-  const observer = new MutationObserver(() => {
-    if (!active) return;
-    if (!active.isConnected || !active.hasAttribute(ATTR)) hide();
-    else render(active);
-  });
-
   const target: EventTarget = root;
   target.addEventListener('pointerover', onPointerOver);
   target.addEventListener('pointerout', onPointerOut);
   target.addEventListener('focusin', onFocusIn);
   target.addEventListener('focusout', onFocusOut);
-  observer.observe(root instanceof Document ? root.documentElement : root, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: [ATTR],
-  });
 
   return () => {
     target.removeEventListener('pointerover', onPointerOver);

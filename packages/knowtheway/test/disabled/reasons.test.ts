@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NO_REASON_TEXT, attachReasonTooltips, reasonFor } from '../../src/disabled/reasons';
 import type { Reason } from '../../src/types';
 
@@ -198,5 +198,49 @@ describe('attachReasonTooltips', () => {
     expect(tooltips().length).toBe(0);
     fire(button, 'pointerover');
     expect(tooltips().length).toBe(0);
+  });
+
+  it('keeps the host aria-describedby token while shown and after hide', () => {
+    const button = makeButton('needs-contact');
+    button.setAttribute('aria-describedby', 'host-help');
+    detach = attachReasonTooltips(() => REASONS);
+
+    fire(button, 'pointerover');
+    const id = document.querySelector('[role="tooltip"]')?.id;
+    expect(button.getAttribute('aria-describedby')).toBe(`host-help ${id}`);
+
+    fire(button, 'pointerout');
+    expect(button.getAttribute('aria-describedby')).toBe('host-help');
+  });
+
+  it('observes only while a tooltip is shown', () => {
+    const observe = vi.spyOn(MutationObserver.prototype, 'observe');
+    const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+    try {
+      const button = makeButton('needs-contact');
+      detach = attachReasonTooltips(() => REASONS);
+      expect(observe).not.toHaveBeenCalled();
+      fire(button, 'pointerover');
+      expect(observe).toHaveBeenCalledTimes(1);
+      disconnect.mockClear();
+      fire(button, 'pointerout');
+      expect(disconnect).toHaveBeenCalled();
+    } finally {
+      observe.mockRestore();
+      disconnect.mockRestore();
+    }
+  });
+
+  it('ignores unrelated mutations while shown', async () => {
+    const button = makeButton('needs-contact');
+    detach = attachReasonTooltips(() => REASONS);
+    fire(button, 'pointerover');
+    const spy = vi.spyOn(button, 'getBoundingClientRect');
+    document.body.appendChild(document.createElement('div'));
+    const other = makeButton('xss');
+    other.setAttribute('data-guide-disabled-reason', 'needs-contact');
+    await tick();
+    expect(spy).not.toHaveBeenCalled();
+    expect(tooltips().length).toBe(1);
   });
 });
