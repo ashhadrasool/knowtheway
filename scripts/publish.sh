@@ -17,5 +17,6 @@ fi
 
 npm run build -w knowtheway
 npm publish -w knowtheway --provenance --access public --loglevel verbose
-# changesets/action reads this line to create the git tag and GitHub release
+# changesets/action only pushes the tag and creates the GitHub release; the publish script must create the tag
+git tag "knowtheway@${version}"
 echo "New tag: knowtheway@${version}"
