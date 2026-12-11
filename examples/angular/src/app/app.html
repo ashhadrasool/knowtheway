@@ -1,0 +1,20 @@
+<header>
+  <a class="brand" routerLink="/">Acme Vendors</a>
+  <nav>
+    <a routerLink="/vendors" routerLinkActive="active">Vendors</a>
+    @if (roles.can('settings.view')) {
+      <a routerLink="/settings" routerLinkActive="active">Settings</a>
+    }
+  </nav>
+  <label class="role">
+    Role
+    <select data-guide="role-select" [value]="roles.role()" (change)="setRole($any($event.target).value)">
+      <option value="admin">Admin</option>
+      <option value="viewer">Viewer</option>
+    </select>
+  </label>
+</header>
+<main>
+  <router-outlet />
+</main>
+<know-the-way></know-the-way>

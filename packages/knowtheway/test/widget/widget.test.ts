@@ -1,0 +1,348 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KnowTheWay } from '../../src/index';
+import { __setHighlighterForTests } from '../../src/internal/test-hooks';
+import type { Content, KnowTheWayConfig } from '../../src/types';
+import {
+  CONTENT,
+  type FakeHighlighter,
+  addTarget,
+  ask,
+  buttonsByText,
+  fakeHighlighter,
+  flush,
+  message,
+  openPanel,
+  q,
+  resultLabels,
+  setPath,
+  widget,
+} from './fixtures';
+
+let highlighter: FakeHighlighter;
+let navigate: ReturnType<typeof vi.fn<(path: string) => void>>;
+
+async function init(extra: Partial<KnowTheWayConfig> = {}, guides: Content = CONTENT) {
+  return KnowTheWay.init({ guides, navigate, timeoutMs: 50, ...extra });
+}
+
+beforeEach(() => {
+  document.body.innerHTML = '<know-the-way></know-the-way>';
+  sessionStorage.clear();
+  setPath('/');
+  highlighter = fakeHighlighter();
+  __setHighlighterForTests(highlighter);
+  navigate = vi.fn((path: string) => setPath(path));
+});
+
+afterEach(() => {
+  KnowTheWay.destroy();
+  __setHighlighterForTests(null);
+});
+
+describe('<know-the-way>', () => {
+  it('opens the panel from its button and focuses the search input', async () => {
+    await init();
+    const launcher = q<HTMLButtonElement>('.ktw-launcher');
+    expect(q('.ktw-panel').hidden).toBe(true);
+    expect(launcher.disabled).toBe(false);
+    expect(launcher.getAttribute('aria-disabled')).toBe('false');
+
+    openPanel();
+
+    expect(q('.ktw-panel').hidden).toBe(false);
+    expect(launcher.getAttribute('aria-expanded')).toBe('true');
+    expect(widget().activeElement).toBe(q('.ktw-input'));
+  });
+
+  it('keeps the panel open on Escape while an IME is composing', async () => {
+    await init();
+    openPanel();
+    q('.ktw-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+    expect(q('.ktw-panel').hidden).toBe(false);
+  });
+
+  it('closes the panel on Escape and returns focus to the button', async () => {
+    await init();
+    openPanel();
+    q('.ktw-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(q('.ktw-panel').hidden).toBe(true);
+    expect(widget().activeElement).toBe(q('.ktw-launcher'));
+  });
+
+  it('lists guides by title and pages as "Go to <title>"', async () => {
+    await init();
+    openPanel();
+    await ask('add vendor');
+    expect(resultLabels()).toContain('Add a vendor');
+    await ask('suppliers');
+    expect(resultLabels()).toEqual(['Go to Vendors']);
+  });
+
+  it('starts the runner when a guide result is clicked', async () => {
+    addTarget('vendor-add-btn');
+    await init();
+    openPanel();
+    await ask('add vendor');
+    buttonsByText('Add a vendor')[0]?.click();
+    await flush();
+
+    expect(navigate).toHaveBeenCalledWith('/vendors');
+    expect(highlighter.shows).toHaveLength(1);
+    expect(highlighter.shows[0]?.spec.text).toBe('Click Add to start.');
+    expect(q('.ktw-panel').hidden).toBe(true);
+  });
+
+  it('navigates when a page result is clicked', async () => {
+    await init();
+    openPanel();
+    await ask('suppliers');
+    buttonsByText('Go to Vendors')[0]?.click();
+    expect(navigate).toHaveBeenCalledWith('/vendors');
+  });
+
+  it('never lists a guide hidden by canSee', async () => {
+    await init({ canSee: (item) => !('requires' in item && item.requires === 'vendors.admin') });
+    openPanel();
+    await ask('remove vendor');
+    expect(resultLabels()).not.toContain('Remove a vendor');
+  });
+
+  it('announces each step in a polite live region', async () => {
+    addTarget('vendor-add-btn');
+    await init();
+    await KnowTheWay.start('add-vendor');
+    const live = q('[aria-live="polite"]');
+    expect(live.textContent).toBe('Step 1 of 3: Click Add to start.');
+  });
+
+  it('renders content strings as plain text', async () => {
+    const title = '<img src=x onerror=alert(1)>';
+    const guides: Content = {
+      ...CONTENT,
+      guides: [{ id: 'xss', title, steps: [{ target: 'x', text: 'x', advanceOn: 'next' }] }],
+    };
+    await init({}, guides);
+    openPanel();
+    await ask('img');
+    expect(resultLabels()).toEqual([title]);
+    expect(widget().querySelector('img')).toBeNull();
+  });
+
+  it('uses t for widget strings', async () => {
+    const t = (key: string) => (key === 'ktw.search.placeholder' ? 'Fragen Sie' : key);
+    await init({ t });
+    expect(q<HTMLInputElement>('.ktw-input').placeholder).toBe('Fragen Sie');
+    expect(buttonsByText("Why can't I click this?")).toHaveLength(1);
+  });
+
+  it('shows "I couldn\'t find that" when nothing matches', async () => {
+    await init();
+    openPanel();
+    await ask('zebra');
+    expect(message()).toBe("I couldn't find that.");
+    expect(resultLabels()).toEqual([]);
+  });
+
+  describe('why mode', () => {
+    it('shows the reason and a Show me button that starts its guide', async () => {
+      const disabled = addTarget('vendor-add-btn', { 'data-guide-disabled-reason': 'needs-contact' });
+      disabled.disabled = true;
+      addTarget('contact-add-btn');
+      await init();
+      openPanel();
+      buttonsByText("Why can't I click this?")[0]?.click();
+      const hostClick = vi.fn();
+      document.addEventListener('click', hostClick);
+
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      disabled.dispatchEvent(click);
+
+      expect(click.defaultPrevented).toBe(true);
+      expect(hostClick).not.toHaveBeenCalled();
+      expect(message()).toBe('Add a primary contact first.');
+      buttonsByText('Show me')[0]?.click();
+      await flush();
+      expect(navigate).toHaveBeenCalledWith('/contacts');
+      expect(highlighter.shows[0]?.spec.text).toBe('Click Add contact.');
+      document.removeEventListener('click', hostClick);
+    });
+
+    it('resolves on pointerdown for disabled controls, which get no click', async () => {
+      const disabled = addTarget('vendor-add-btn', { 'data-guide-disabled-reason': 'needs-contact' });
+      disabled.disabled = true;
+      await init();
+      openPanel();
+      await ask("why can't I add a vendor");
+      disabled.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      expect(message()).toBe('Add a primary contact first.');
+    });
+
+    it('resolves on pointerdown on an element inside a disabled button and leaves why mode', async () => {
+      const disabled = addTarget('vendor-add-btn', { 'data-guide-disabled-reason': 'needs-contact' });
+      disabled.disabled = true;
+      const label = document.createElement('span');
+      label.textContent = 'Add';
+      disabled.appendChild(label);
+      await init();
+      openPanel();
+      buttonsByText("Why can't I click this?")[0]?.click();
+
+      label.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      expect(message()).toBe('Add a primary contact first.');
+      expect(document.documentElement.classList.contains('ktw-why-mode')).toBe(false);
+    });
+
+    it('omits Show me when the reason guide is hidden', async () => {
+      const disabled = addTarget('vendor-add-btn', { 'data-guide-disabled-reason': 'needs-contact' });
+      await init({ canSee: (item) => !('id' in item && item.id === 'add-contact') });
+      openPanel();
+      buttonsByText("Why can't I click this?")[0]?.click();
+      disabled.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      expect(message()).toBe('Add a primary contact first.');
+      expect(buttonsByText('Show me')).toHaveLength(0);
+    });
+
+    it('shows the default text for a control without a reason', async () => {
+      const plain = addTarget('vendor-save-btn');
+      await init();
+      openPanel();
+      buttonsByText("Why can't I click this?")[0]?.click();
+      plain.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      expect(message()).toBe('No reason was provided for this control.');
+    });
+
+    it('stays in why mode on Escape while an IME is composing', async () => {
+      await init();
+      openPanel();
+      buttonsByText("Why can't I click this?")[0]?.click();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+      expect(document.documentElement.classList.contains('ktw-why-mode')).toBe(true);
+    });
+
+    it('is cancelled by Escape and lets the next click through', async () => {
+      const plain = addTarget('vendor-save-btn');
+      const hostClick = vi.fn();
+      plain.addEventListener('click', hostClick);
+      await init();
+      openPanel();
+      buttonsByText("Why can't I click this?")[0]?.click();
+      expect(document.documentElement.classList.contains('ktw-why-mode')).toBe(true);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(document.documentElement.classList.contains('ktw-why-mode')).toBe(false);
+      plain.click();
+      expect(hostClick).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('runner states', () => {
+    it('offers Retry and Exit when a step target is missing', async () => {
+      await init({ timeoutMs: 10 });
+      await KnowTheWay.start('add-vendor');
+      expect(q('.ktw-panel').hidden).toBe(false);
+      expect(message()).toBe("This step isn't available right now");
+
+      addTarget('vendor-add-btn');
+      buttonsByText('Retry')[0]?.click();
+      await flush();
+      expect(highlighter.shows).toHaveLength(1);
+      expect(buttonsByText('Retry')).toHaveLength(0);
+    });
+
+    it('Exit ends the guide from the missing message', async () => {
+      await init({ timeoutMs: 10 });
+      await KnowTheWay.start('add-vendor');
+      buttonsByText('Exit')[0]?.click();
+      expect(buttonsByText('Exit')).toHaveLength(0);
+      expect(sessionStorage.getItem('ktw:run')).toBeNull();
+    });
+
+    it('offers Resume and Exit when the route changes away mid-guide', async () => {
+      const target = addTarget('vendor-add-btn');
+      await init();
+      await KnowTheWay.start('add-vendor');
+      target.remove();
+      setPath('/contacts');
+      KnowTheWay.routeChanged();
+      expect(buttonsByText('Resume')).toHaveLength(1);
+      expect(buttonsByText('Exit')).toHaveLength(1);
+
+      addTarget('vendor-add-btn');
+      buttonsByText('Resume')[0]?.click();
+      await flush();
+      expect(navigate).toHaveBeenLastCalledWith('/vendors');
+      expect(highlighter.shows).toHaveLength(2);
+    });
+
+    it('treats popstate as a route change', async () => {
+      const target = addTarget('vendor-add-btn');
+      await init();
+      await KnowTheWay.start('add-vendor');
+      target.remove();
+      setPath('/contacts');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      expect(buttonsByText('Resume')).toHaveLength(1);
+    });
+  });
+});
+
+describe('guide switching and widget Escape', () => {
+  const guideActive = () => sessionStorage.getItem('ktw:run') !== null;
+
+  it('announces the second guide after switching, and refresh exits it once hidden', async () => {
+    addTarget('vendor-add-btn');
+    addTarget('contact-add-btn');
+    let hideContacts = false;
+    await init({ canSee: (item) => !(hideContacts && 'id' in item && item.id === 'add-contact') });
+    await KnowTheWay.start('add-vendor');
+    await KnowTheWay.start('add-contact');
+
+    expect(q('[aria-live="polite"]').textContent).toBe('Step 1 of 1: Click Add contact.');
+    expect(guideActive()).toBe(true);
+
+    hideContacts = true;
+    const hides = vi.mocked(highlighter.hide).mock.calls.length;
+    KnowTheWay.refresh();
+    expect(guideActive()).toBe(false);
+    expect(vi.mocked(highlighter.hide).mock.calls.length).toBeGreaterThan(hides);
+  });
+
+  it('Escape in the panel closes it without ending the running guide', async () => {
+    addTarget('vendor-add-btn');
+    await init();
+    await KnowTheWay.start('add-vendor');
+    const hides = vi.mocked(highlighter.hide).mock.calls.length;
+    openPanel();
+    q('.ktw-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+
+    expect(q('.ktw-panel').hidden).toBe(true);
+    expect(guideActive()).toBe(true);
+    expect(vi.mocked(highlighter.hide).mock.calls.length).toBe(hides);
+  });
+
+  it('Escape that cancels why mode does not end the running guide', async () => {
+    addTarget('vendor-add-btn');
+    await init();
+    await KnowTheWay.start('add-vendor');
+    openPanel();
+    buttonsByText("Why can't I click this?")[0]?.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(document.documentElement.classList.contains('ktw-why-mode')).toBe(false);
+    expect(guideActive()).toBe(true);
+  });
+
+  it('closing the panel from the launcher leaves why mode and lets host clicks through', async () => {
+    const plain = addTarget('vendor-save-btn');
+    const hostClick = vi.fn();
+    plain.addEventListener('click', hostClick);
+    await init();
+    openPanel();
+    buttonsByText("Why can't I click this?")[0]?.click();
+    q<HTMLButtonElement>('.ktw-launcher').click();
+
+    expect(q('.ktw-panel').hidden).toBe(true);
+    expect(document.documentElement.classList.contains('ktw-why-mode')).toBe(false);
+    plain.click();
+    expect(hostClick).toHaveBeenCalledTimes(1);
+  });
+});

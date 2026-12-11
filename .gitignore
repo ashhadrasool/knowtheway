@@ -2,3 +2,9 @@
 node_modules/
 dist/
 .DS_Store
+!docs/
+.angular/
+test-results/
+playwright-report/
+blob-report/
+packages/knowtheway/README.md

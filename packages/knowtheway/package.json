@@ -1,0 +1,70 @@
+{
+  "name": "knowtheway",
+  "version": "0.0.0",
+  "description": "Framework-agnostic in-app guide widget",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "jsdelivr": "./dist/knowtheway.iife.js",
+  "unpkg": "./dist/knowtheway.iife.js",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./testing": {
+      "import": {
+        "types": "./dist/testing.d.ts",
+        "default": "./dist/testing.js"
+      },
+      "require": {
+        "types": "./dist/testing.d.cts",
+        "default": "./dist/testing.cjs"
+      }
+    },
+    "./package.json": "./package.json",
+    "./schema/*": "./schema/*"
+  },
+  "files": [
+    "schema",
+    "dist",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "build": "rm -rf dist && tsup",
+    "prepack": "cp ../../README.md README.md"
+  },
+  "peerDependencies": {
+    "@playwright/test": ">=1.40"
+  },
+  "peerDependenciesMeta": {
+    "@playwright/test": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "jsdom": "^31.1.0",
+    "tsup": "^9.0.0",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "driver.js": "^1.14.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ashhadrasool/knowtheway.git",
+    "directory": "packages/knowtheway"
+  },
+  "homepage": "https://github.com/ashhadrasool/knowtheway#readme"
+}

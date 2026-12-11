@@ -1,0 +1,503 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Highlighter, PopoverSpec } from '../../src/engine/highlighter';
+import { loadResumableRun } from '../../src/engine/run-store';
+import { GuideRunner, type RunnerEvent } from '../../src/engine/runner';
+import type { Guide } from '../../src/types';
+
+function makeTarget(id: string, tag = 'button'): HTMLElement {
+  const el = document.createElement(tag);
+  el.setAttribute('data-guide', id);
+  // jsdom has no layout, so report a box for every element
+  el.getClientRects = () => [{}] as unknown as DOMRectList;
+  el.scrollIntoView = vi.fn();
+  return el;
+}
+
+function addTarget(id: string): HTMLElement {
+  const el = makeTarget(id);
+  document.body.appendChild(el);
+  return el;
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const addVendor: Guide = {
+  id: 'add-vendor',
+  title: 'Add a vendor',
+  steps: [
+    { path: '/vendors', target: 'add-vendor', text: 'Click Add vendor', advanceOn: 'click' },
+    { target: 'vendor-name', text: 'Type the vendor name', advanceOn: 'next' },
+    { target: 'vendor-save', text: 'Save the vendor', advanceOn: 'click' },
+  ],
+};
+
+const otherGuide: Guide = {
+  id: 'invite-user',
+  title: 'Invite a user',
+  steps: [{ target: 'invite', text: 'Click Invite', advanceOn: 'next' }],
+};
+
+function setup(initialPath = '/', timeoutMs = 50) {
+  let path = initialPath;
+  const events: RunnerEvent[] = [];
+  const shows: { el: HTMLElement; spec: PopoverSpec }[] = [];
+  const highlighter: Highlighter & { hides: number } = {
+    hides: 0,
+    show: vi.fn((el: HTMLElement, spec: PopoverSpec) => {
+      shows.push({ el, spec });
+    }),
+    hide: vi.fn(() => {
+      highlighter.hides++;
+    }),
+  };
+  const navigate = vi.fn((to: string) => {
+    path = to;
+  });
+  const runner = new GuideRunner({
+    highlighter,
+    navigate,
+    getPath: () => path,
+    timeoutMs,
+    onEvent: (e) => events.push(e),
+  });
+  const lastSpec = () => {
+    const last = shows[shows.length - 1];
+    if (!last) throw new Error('nothing shown');
+    return last.spec;
+  };
+  return { runner, events, shows, highlighter, navigate, lastSpec, setPath: (p: string) => (path = p) };
+}
+
+describe('GuideRunner', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('runs a click, next, click guide to done', async () => {
+    const t = setup('/');
+    const add = addTarget('add-vendor');
+    addTarget('vendor-name');
+    const save = addTarget('vendor-save');
+
+    await t.runner.start(addVendor);
+    expect(t.navigate).toHaveBeenCalledWith('/vendors');
+    expect(t.shows[0]?.el).toBe(add);
+    expect(t.shows[0]?.spec).toMatchObject({ text: 'Click Add vendor', index: 0, total: 3, showNext: false, showBack: false });
+    expect(add.scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+    expect(t.events).toEqual([{ type: 'step', guideId: 'add-vendor', index: 0 }]);
+    expect(t.runner.active).toEqual({ guideId: 'add-vendor', index: 0 });
+
+    add.click();
+    await flush();
+    expect(t.lastSpec()).toMatchObject({ index: 1, showNext: true, showBack: true });
+
+    await t.runner.next();
+    expect(t.shows[2]?.el).toBe(save);
+    expect(t.lastSpec()).toMatchObject({ index: 2, showNext: false });
+
+    save.click();
+    await flush();
+    expect(t.events[t.events.length - 1]).toEqual({ type: 'done', guideId: 'add-vendor' });
+    expect(t.highlighter.hide).toHaveBeenCalled();
+    expect(t.runner.active).toBeNull();
+    expect(sessionStorage.getItem('ktw:run')).toBeNull();
+  });
+
+  it('does not navigate when already on the step path', async () => {
+    const t = setup('/vendors');
+    addTarget('add-vendor');
+    await t.runner.start(addVendor);
+    expect(t.navigate).not.toHaveBeenCalled();
+    expect(t.shows).toHaveLength(1);
+  });
+
+  it('never navigates to a pattern path', async () => {
+    const t = setup('/');
+    addTarget('edit');
+    const guide: Guide = {
+      id: 'edit-vendor',
+      title: 'Edit',
+      steps: [{ path: '/vendors/:id', target: 'edit', text: 'Edit', advanceOn: 'next' }],
+    };
+    await t.runner.start(guide);
+    expect(t.navigate).not.toHaveBeenCalled();
+    expect(t.shows).toHaveLength(1);
+  });
+
+  it('emits missing on timeout and shows the target on retry', async () => {
+    const t = setup('/vendors', 50);
+    await t.runner.start(addVendor);
+    expect(t.events).toEqual([{ type: 'missing', guideId: 'add-vendor', index: 0 }]);
+    expect(t.highlighter.hide).toHaveBeenCalled();
+    expect(t.highlighter.show).not.toHaveBeenCalled();
+
+    const add = addTarget('add-vendor');
+    await t.runner.retry();
+    expect(t.shows[0]?.el).toBe(add);
+    expect(t.events[1]).toEqual({ type: 'step', guideId: 'add-vendor', index: 0 });
+  });
+
+  it('advances an appear step when the element appears', async () => {
+    const t = setup('/vendors', 1000);
+    addTarget('add-vendor');
+    addTarget('vendor-name');
+    const guide: Guide = {
+      id: 'open-dialog',
+      title: 'Open',
+      steps: [
+        { target: 'add-vendor', text: 'Open the dialog', advanceOn: 'appear:vendor-dialog' },
+        { target: 'vendor-name', text: 'Name', advanceOn: 'next' },
+      ],
+    };
+    await t.runner.start(guide);
+    expect(t.lastSpec()).toMatchObject({ index: 0, showNext: false });
+
+    addTarget('vendor-dialog');
+    await flush();
+    await flush();
+    expect(t.lastSpec()).toMatchObject({ index: 1 });
+    expect(t.runner.active).toEqual({ guideId: 'open-dialog', index: 1 });
+  });
+
+  it('exits on Escape and clears the saved run', async () => {
+    const t = setup('/vendors');
+    addTarget('add-vendor');
+    await t.runner.start(addVendor);
+    expect(sessionStorage.getItem('ktw:run')).not.toBeNull();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(t.events[t.events.length - 1]).toEqual({ type: 'exit', guideId: 'add-vendor' });
+    expect(sessionStorage.getItem('ktw:run')).toBeNull();
+    expect(t.runner.active).toBeNull();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(t.events.filter((e) => e.type === 'exit')).toHaveLength(1);
+  });
+
+  it('ignores Escape while an IME is composing', async () => {
+    const t = setup('/vendors');
+    addTarget('add-vendor');
+    await t.runner.start(addVendor);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true }));
+    expect(t.runner.active).toEqual({ guideId: 'add-vendor', index: 0 });
+    expect(t.events.map((e) => e.type)).toEqual(['step']);
+  });
+
+  it('exits the active guide before starting another', async () => {
+    const t = setup('/vendors');
+    addTarget('add-vendor');
+    addTarget('invite');
+    await t.runner.start(addVendor);
+    await t.runner.start(otherGuide);
+    expect(t.events).toEqual([
+      { type: 'step', guideId: 'add-vendor', index: 0 },
+      { type: 'exit', guideId: 'add-vendor' },
+      { type: 'step', guideId: 'invite-user', index: 0 },
+    ]);
+  });
+
+  it('pauses when the user leaves the route and resumes by navigating back', async () => {
+    const t = setup('/vendors');
+    addTarget('add-vendor');
+    const name = addTarget('vendor-name');
+    await t.runner.start(addVendor);
+    await t.runner.next();
+    expect(t.runner.active).toEqual({ guideId: 'add-vendor', index: 1 });
+
+    name.remove();
+    t.setPath('/settings');
+    t.runner.onRouteChange('/settings');
+    expect(t.events[t.events.length - 1]).toEqual({ type: 'paused', guideId: 'add-vendor', index: 1 });
+    expect(t.highlighter.hide).toHaveBeenCalled();
+
+    document.body.appendChild(name);
+    await t.runner.resume();
+    expect(t.navigate).toHaveBeenLastCalledWith('/vendors');
+    expect(t.shows[t.shows.length - 1]?.el).toBe(name);
+    expect(t.events[t.events.length - 1]).toEqual({ type: 'step', guideId: 'add-vendor', index: 1 });
+  });
+
+  it('does not pause when the target is still visible', async () => {
+    const t = setup('/vendors');
+    addTarget('add-vendor');
+    await t.runner.start(addVendor);
+    t.runner.onRouteChange('/vendors?tab=2');
+    expect(t.events.map((e) => e.type)).toEqual(['step']);
+  });
+
+  it('saves the run after a step shows', async () => {
+    const t = setup('/vendors');
+    const add = addTarget('add-vendor');
+    addTarget('vendor-name');
+    await t.runner.start(addVendor);
+    add.click();
+    await flush();
+    const saved = JSON.parse(sessionStorage.getItem('ktw:run') ?? 'null');
+    expect(saved).toMatchObject({ guideId: 'add-vendor', stepIndex: 1 });
+  });
+
+  it('ignores a pending target wait after exit', async () => {
+    const t = setup('/vendors', 1000);
+    const started = t.runner.start(addVendor);
+    t.runner.exit();
+    addTarget('add-vendor');
+    await started;
+    await flush();
+    expect(t.highlighter.show).not.toHaveBeenCalled();
+    expect(t.events).toEqual([{ type: 'exit', guideId: 'add-vendor' }]);
+  });
+
+  it('ignores a pending navigate after exit', async () => {
+    const t = setup('/');
+    addTarget('add-vendor');
+    let finish: () => void = () => {};
+    t.navigate.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)) as unknown as void);
+    const started = t.runner.start(addVendor);
+    t.runner.exit();
+    finish();
+    await started;
+    expect(t.highlighter.show).not.toHaveBeenCalled();
+    expect(t.events.map((e) => e.type)).toEqual(['exit']);
+  });
+
+  it('advances exactly one step on a double click', async () => {
+    const t = setup('/vendors', 1000);
+    const add = addTarget('add-vendor');
+    const guide: Guide = {
+      ...addVendor,
+      steps: [addVendor.steps[0]!, { target: 'later', text: 'Later', advanceOn: 'next' }, addVendor.steps[2]!],
+    };
+    await t.runner.start(guide);
+    add.click();
+    add.click();
+    await flush();
+    expect(t.runner.active).toEqual({ guideId: 'add-vendor', index: 1 });
+    addTarget('later');
+    await flush();
+    expect(t.runner.active).toEqual({ guideId: 'add-vendor', index: 1 });
+    expect(t.events.filter((e) => e.type === 'step').map((e) => (e as { index: number }).index)).toEqual([0, 1]);
+  });
+
+  it('ignores stale popover buttons from an earlier step', async () => {
+    const t = setup('/vendors', 1000);
+    addTarget('add-vendor');
+    const guide: Guide = {
+      id: 'g',
+      title: 'G',
+      steps: [
+        { target: 'add-vendor', text: 'A', advanceOn: 'next' },
+        { target: 'later', text: 'B', advanceOn: 'next' },
+        { target: 'add-vendor', text: 'C', advanceOn: 'next' },
+      ],
+    };
+    await t.runner.start(guide);
+    const first = t.lastSpec();
+    first.onNext();
+    first.onNext();
+    await flush();
+    expect(t.runner.active).toEqual({ guideId: 'g', index: 1 });
+  });
+
+  it('back is a no-op on step 0 and goes back from step 1', async () => {
+    const t = setup('/vendors');
+    addTarget('add-vendor');
+    addTarget('vendor-name');
+    await t.runner.start(addVendor);
+    await t.runner.back();
+    expect(t.shows).toHaveLength(1);
+    await t.runner.next();
+    await t.runner.back();
+    expect(t.runner.active).toEqual({ guideId: 'add-vendor', index: 0 });
+    expect(t.lastSpec()).toMatchObject({ index: 0, showBack: false });
+  });
+
+  it('removes the target click listener on exit', async () => {
+    const t = setup('/vendors');
+    const add = addTarget('add-vendor');
+    await t.runner.start(addVendor);
+    t.runner.exit();
+    add.click();
+    await flush();
+    expect(t.highlighter.show).toHaveBeenCalledTimes(1);
+    expect(t.runner.active).toBeNull();
+  });
+
+  it('stops watching for an appear target after exit', async () => {
+    const t = setup('/vendors', 1000);
+    addTarget('add-vendor');
+    const guide: Guide = {
+      id: 'open-dialog',
+      title: 'Open',
+      steps: [
+        { target: 'add-vendor', text: 'Open', advanceOn: 'appear:vendor-dialog' },
+        { target: 'add-vendor', text: 'Again', advanceOn: 'next' },
+      ],
+    };
+    await t.runner.start(guide);
+    t.runner.exit();
+    addTarget('vendor-dialog');
+    await wait(5);
+    expect(t.highlighter.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the old popover and keeps its Exit working while the next target loads', async () => {
+    const t = setup('/vendors', 1000);
+    const add = addTarget('add-vendor');
+    await t.runner.start(addVendor);
+    const step0 = t.lastSpec();
+    const hidesBefore = t.highlighter.hides;
+
+    add.click();
+    await flush();
+    expect(t.runner.active).toEqual({ guideId: 'add-vendor', index: 1 });
+    expect(t.highlighter.hides).toBe(hidesBefore + 1);
+    expect(sessionStorage.getItem('ktw:run')).not.toBeNull();
+
+    step0.onExit();
+    expect(t.events[t.events.length - 1]).toEqual({ type: 'exit', guideId: 'add-vendor' });
+    expect(sessionStorage.getItem('ktw:run')).toBeNull();
+    expect(t.runner.active).toBeNull();
+
+    addTarget('vendor-name');
+    await flush();
+    expect(t.highlighter.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not pause when a click step\'s own router navigation finishes before the click advances', async () => {
+    const t = setup('/vendors', 1000);
+    const add = addTarget('add-vendor');
+    const guide: Guide = {
+      ...addVendor,
+      steps: [addVendor.steps[0]!, { ...addVendor.steps[1]!, path: '/vendors/new' }, addVendor.steps[2]!],
+    };
+    await t.runner.start(guide);
+
+    add.click();
+    // the host router navigates during the click and the old view is gone
+    add.remove();
+    t.setPath('/vendors/new');
+    t.runner.onRouteChange('/vendors/new');
+    expect(t.navigate).not.toHaveBeenCalled();
+    expect(t.events.map((e) => e.type)).toEqual(['step']);
+
+    await flush();
+    const name = addTarget('vendor-name');
+    await flush();
+    expect(t.events.map((e) => e.type)).toEqual(['step', 'step']);
+    expect(t.shows[t.shows.length - 1]?.el).toBe(name);
+    expect(t.navigate).not.toHaveBeenCalled();
+  });
+
+  it('does not advance a click step when the guide exits before the deferred advance', async () => {
+    const t = setup('/vendors', 1000);
+    const add = addTarget('add-vendor');
+    addTarget('vendor-name');
+    await t.runner.start(addVendor);
+
+    add.click();
+    t.runner.exit();
+    await flush();
+    await flush();
+    expect(t.runner.active).toBeNull();
+    expect(t.events.map((e) => e.type)).toEqual(['step', 'exit']);
+    expect(t.highlighter.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not pause on the route change caused by a click step', async () => {
+    const t = setup('/vendors', 1000);
+    const add = addTarget('add-vendor');
+    await t.runner.start(addVendor);
+
+    add.click();
+    t.setPath('/vendors/new');
+    t.runner.onRouteChange('/vendors/new');
+    expect(t.events.map((e) => e.type)).toEqual(['step']);
+
+    const name = addTarget('vendor-name');
+    await flush();
+    expect(t.events.map((e) => e.type)).toEqual(['step', 'step']);
+    expect(t.shows[t.shows.length - 1]?.el).toBe(name);
+    expect(t.navigate).not.toHaveBeenCalled();
+  });
+
+  it('exit from the popover clears the run', async () => {
+    const t = setup('/vendors');
+    addTarget('add-vendor');
+    await t.runner.start(addVendor);
+    t.lastSpec().onExit();
+    expect(t.events[t.events.length - 1]).toEqual({ type: 'exit', guideId: 'add-vendor' });
+    expect(sessionStorage.getItem('ktw:run')).toBeNull();
+  });
+  it('builds English popover labels by default', async () => {
+    const t = setup('/vendors');
+    addTarget('add-vendor');
+    await t.runner.start(addVendor);
+    expect(t.lastSpec().labels).toEqual({ next: 'Next', back: 'Back', exit: 'Exit', progress: '1 of 3' });
+  });
+
+  describe('multi-page resume', () => {
+    const twoPages: Guide = {
+      id: 'two-pages',
+      title: 'Two pages',
+      steps: [
+        { path: '/a', target: 'on-a', text: 'On A', advanceOn: 'next' },
+        { path: '/b', target: 'on-b', text: 'On B', advanceOn: 'next' },
+      ],
+    };
+    const linkGuide: Guide = {
+      id: 'link',
+      title: 'Link',
+      steps: [
+        { path: '/a', target: 'go-b', text: 'Open B', advanceOn: 'click' },
+        { path: '/b', target: 'on-b', text: 'On B', advanceOn: 'next' },
+      ],
+    };
+    const content = { pages: [], reasons: [], guides: [twoPages, linkGuide] };
+
+    it('saves the next step before navigating on Next, so the new page resumes it', async () => {
+      const t = setup('/a');
+      addTarget('on-a');
+      let savedAtNavigate: unknown;
+      // a full page load: the document unloads during navigate, so nothing after it runs
+      t.navigate.mockImplementation(() => {
+        savedAtNavigate = JSON.parse(sessionStorage.getItem('ktw:run') ?? 'null');
+        return new Promise<void>(() => undefined) as unknown as void;
+      });
+      await t.runner.start(twoPages);
+
+      void t.runner.next();
+      expect(t.navigate).toHaveBeenCalledWith('/b');
+      expect(savedAtNavigate).toMatchObject({ guideId: 'two-pages', stepIndex: 1 });
+      expect(loadResumableRun(content, '/b')).toMatchObject({ guideId: 'two-pages', stepIndex: 1 });
+    });
+
+    it('saves the next step when a click step is clicked, so the page the link opens resumes it', async () => {
+      const t = setup('/a', 1000);
+      const link = addTarget('go-b');
+      await t.runner.start(linkGuide);
+
+      link.click();
+      // the browser follows the link before the deferred advance runs
+      expect(JSON.parse(sessionStorage.getItem('ktw:run') ?? 'null')).toMatchObject({ guideId: 'link', stepIndex: 1 });
+      expect(loadResumableRun(content, '/b')).toMatchObject({ guideId: 'link', stepIndex: 1 });
+      t.runner.exit();
+    });
+
+    it('clears the saved run when the last click step is clicked', async () => {
+      const t = setup('/vendors', 1000);
+      addTarget('add-vendor');
+      addTarget('vendor-name');
+      const save = addTarget('vendor-save');
+      await t.runner.start(addVendor, 2);
+      expect(sessionStorage.getItem('ktw:run')).not.toBeNull();
+      save.click();
+      expect(sessionStorage.getItem('ktw:run')).toBeNull();
+    });
+  });
+});
