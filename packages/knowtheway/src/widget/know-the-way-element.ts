@@ -1,6 +1,7 @@
 import type { Resolution } from '../search/resolve';
 import type { Candidate, Reason } from '../types';
 import { uiText } from './strings';
+import { raiseToTopLayer } from '../dom/top-layer';
 import { PANEL_CSS } from './styles';
 
 /** What the element needs from an initialized KnowTheWay instance. */
@@ -101,6 +102,10 @@ class KnowTheWayElement extends Base {
   private shown: Candidate[] = [];
   private searchSeq = 0;
   private why = false;
+  /** Another popover opened (toggle events do not bubble, so this listens in the capture phase): move back on top. */
+  private readonly onPageToggle = (e: Event): void => {
+    if (e.target !== this && (e as ToggleEvent).newState === 'open') raiseToTopLayer(this);
+  };
   private runnerMessage = false;
 
   constructor() {
@@ -135,9 +140,13 @@ class KnowTheWayElement extends Base {
     mounted.add(this);
     this.sync();
     this.syncRecorder();
+    // Stay clickable above popover overlays the host opens later (menus, dialogs).
+    document.addEventListener('toggle', this.onPageToggle, true);
+    raiseToTopLayer(this);
   }
 
   disconnectedCallback(): void {
+    document.removeEventListener('toggle', this.onPageToggle, true);
     mounted.delete(this);
     this.stopWhy();
     this.syncRecorder(true);

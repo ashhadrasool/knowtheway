@@ -17,6 +17,7 @@ import {
   setPath,
   widget,
 } from './fixtures';
+import { fireToggle, stubPopoverApi } from '../dom/popover-stub';
 
 let highlighter: FakeHighlighter;
 let navigate: ReturnType<typeof vi.fn<(path: string) => void>>;
@@ -344,5 +345,65 @@ describe('guide switching and widget Escape', () => {
     expect(document.documentElement.classList.contains('ktw-why-mode')).toBe(false);
     plain.click();
     expect(hostClick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('top layer', () => {
+  let popover: ReturnType<typeof stubPopoverApi>;
+
+  beforeEach(() => {
+    popover = stubPopoverApi();
+    // re-create the element so connectedCallback runs with the Popover API available
+    document.body.innerHTML = '<know-the-way></know-the-way>';
+  });
+
+  afterEach(() => {
+    popover.restore();
+  });
+
+  const host = () => document.querySelector('know-the-way') as HTMLElement;
+
+  it('puts the widget in the top layer when it connects', () => {
+    const el = host();
+    expect(el.getAttribute('popover')).toBe('manual');
+    expect(popover.isOpen(el)).toBe(true);
+  });
+
+  it('moves back on top when another popover opens, so it stays clickable above menus', () => {
+    const el = host();
+    const menu = document.body.appendChild(document.createElement('div'));
+    popover.calls.length = 0;
+
+    fireToggle(menu, 'open');
+    expect(popover.calls).toEqual(['hide:know-the-way', 'show:know-the-way']);
+
+    popover.calls.length = 0;
+    fireToggle(menu, 'closed');
+    fireToggle(el, 'open');
+    expect(popover.calls).toEqual([]);
+  });
+
+  it('stops listening for other popovers once removed', () => {
+    const el = host();
+    const menu = document.body.appendChild(document.createElement('div'));
+    el.remove();
+    popover.calls.length = 0;
+    fireToggle(menu, 'open');
+    expect(popover.calls).toEqual([]);
+  });
+
+  it('explains a non-button control marked disabled, as component-library menu items are', async () => {
+    await init();
+    const item = document.body.appendChild(document.createElement('div'));
+    item.setAttribute('disabled', 'true');
+    item.setAttribute('data-guide-disabled-reason', 'needs-contact');
+    openPanel();
+    buttonsByText("Why can't I click this?")[0]?.click();
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    item.dispatchEvent(click);
+
+    expect(click.defaultPrevented).toBe(true);
+    expect(message()).toBe('Add a primary contact first.');
   });
 });

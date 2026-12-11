@@ -214,6 +214,7 @@ On a disabled control, set `data-guide-disabled-reason="<reasonId>"` and remove 
 - A control with no reason shows "No reason was provided for this control."
 - The attribute can sit on the control or on any element around it, and hovering or clicking something inside the control (an icon or a label `<span>`) counts as the control.
 - Some component libraries set `pointer-events: none` on disabled buttons, so the button never sees the pointer. With Angular Material, use its disabled-interactive option (`[disabledInteractive]="true"`) so the button stays hoverable while disabled. Otherwise put `data-guide-disabled-reason` on a wrapper element around the button.
+- Menus and dialogs that open as native popovers (Angular Material 22 does) cover the page with a backdrop in the browser's top layer. The widget and the reason tooltip put themselves in the top layer too, and move back on top whenever another popover opens, so you can open a menu, click `?`, choose "Why can't I click this?" and click a disabled item inside the menu. Disabled items that are not buttons work too, as long as they carry `data-guide-disabled-reason`.
 
 ## Recorder
 

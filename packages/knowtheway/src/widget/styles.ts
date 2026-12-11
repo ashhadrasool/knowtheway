@@ -5,6 +5,12 @@ const STYLE_ID = 'ktw-styles';
 const THEME = `
 .ktw-tooltip {
   z-index: 2147483647;
+  /* undo the browser's popover defaults; position comes from inline left/top */
+  right: auto;
+  bottom: auto;
+  margin: 0;
+  border: 0;
+  overflow: visible;
   max-width: 280px;
   padding: 6px 10px;
   border-radius: var(--ktw-radius, 8px);
@@ -58,8 +64,16 @@ export const PANEL_CSS = `
   --_radius: var(--ktw-radius, 8px);
   position: fixed;
   z-index: 2147483000;
+  top: auto;
+  left: auto;
   bottom: 20px;
   right: 20px;
+  /* undo the browser's popover defaults; the element is a popover so it sits in the top layer */
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  overflow: visible;
   font: 14px/1.4 var(--ktw-font, system-ui, sans-serif);
   color: #111827;
 }

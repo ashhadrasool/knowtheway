@@ -1,3 +1,4 @@
+import { raiseToTopLayer } from '../dom/top-layer';
 import type { Reason } from '../types';
 
 const ATTR = 'data-guide-disabled-reason';
@@ -71,7 +72,12 @@ export function attachReasonTooltips(reasons: () => Reason[], root: HTMLElement 
     if (tooltip.textContent !== text) tooltip.textContent = text;
     const rect = holder.getBoundingClientRect();
     tooltip.style.left = `${rect.left}px`;
-    tooltip.style.top = `${rect.bottom + TOOLTIP_GAP_PX}px`;
+    // Below the control, or above it when there is no room below.
+    const below = rect.bottom + TOOLTIP_GAP_PX;
+    const height = tooltip.offsetHeight;
+    const viewHeight = doc.defaultView?.innerHeight ?? Infinity;
+    const top = height > 0 && below + height > viewHeight ? Math.max(0, rect.top - TOOLTIP_GAP_PX - height) : below;
+    tooltip.style.top = `${top}px`;
   };
 
   const show = (holder: Element): void => {
@@ -79,6 +85,9 @@ export function attachReasonTooltips(reasons: () => Reason[], root: HTMLElement 
     active = holder;
     render(holder);
     if (!tooltip.isConnected) doc.body.appendChild(tooltip);
+    raiseToTopLayer(tooltip);
+    // Measured again now that it is in the page, so it can flip above the control.
+    render(holder);
     addDescribedBy(holder);
     observer.observe(observed, observeOptions);
   };
