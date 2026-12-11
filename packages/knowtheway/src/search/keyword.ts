@@ -10,11 +10,20 @@ export function toCandidates(content: Content): Candidate[] {
 }
 
 function tokenize(text: string): string[] {
-  return text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+  return text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+}
+
+const MIN_STEM_LENGTH = 3;
+
+function tokenMatches(queryToken: string, candidateToken: string): boolean {
+  if (candidateToken.startsWith(queryToken)) return true;
+  return [...candidateToken].length >= MIN_STEM_LENGTH && queryToken.startsWith(candidateToken);
 }
 
 export function searchKeyword(query: string, candidates: Candidate[]): { candidate: Candidate; score: number }[] {
-  const queryTokens = tokenize(query);
+  const allTokens = tokenize(query);
+  const longTokens = allTokens.filter((t) => [...t].length > 1);
+  const queryTokens = longTokens.length > 0 ? longTokens : allTokens;
   if (queryTokens.length === 0) return [];
   const results: { candidate: Candidate; score: number }[] = [];
   for (const candidate of candidates) {
@@ -22,8 +31,8 @@ export function searchKeyword(query: string, candidates: Candidate[]): { candida
     const keywordTokens = candidate.keywords.flatMap(tokenize);
     let total = 0;
     for (const q of queryTokens) {
-      if (titleTokens.some((t) => t.startsWith(q))) total += TITLE_WEIGHT;
-      else if (keywordTokens.some((t) => t.startsWith(q))) total += KEYWORD_WEIGHT;
+      if (titleTokens.some((t) => tokenMatches(q, t))) total += TITLE_WEIGHT;
+      else if (keywordTokens.some((t) => tokenMatches(q, t))) total += KEYWORD_WEIGHT;
     }
     const score = total / queryTokens.length;
     if (score > 0) results.push({ candidate, score });

@@ -7,6 +7,9 @@ const content: Content = {
     { id: 'vendors', path: '/vendors', title: 'Vendors', keywords: ['suppliers'] },
     { id: 'reports', path: '/reports', title: 'Reports' },
     { id: 'jp', path: '/jp', title: 'ベンダー 一覧' },
+    { id: 'hi', path: '/hi', title: 'विक्रेता जोड़ें' },
+    { id: 'cafe', path: '/cafe', title: 'Café' },
+    { id: 'invoices', path: '/invoices', title: 'Invoices' },
   ],
   guides: [{ id: 'add-vendor', title: 'Add a vendor', steps: [] }],
   reasons: [],
@@ -16,7 +19,7 @@ const candidates = toCandidates(content);
 describe('toCandidates', () => {
   it('lists pages then guides with default keywords', () => {
     expect(candidates.map((c) => [c.id, c.kind])).toEqual([
-      ['vendors', 'page'], ['reports', 'page'], ['jp', 'page'], ['add-vendor', 'guide'],
+      ['vendors', 'page'], ['reports', 'page'], ['jp', 'page'], ['hi', 'page'], ['cafe', 'page'], ['invoices', 'page'], ['add-vendor', 'guide'],
     ]);
     expect(candidates[1]?.keywords).toEqual([]);
   });
@@ -46,5 +49,19 @@ describe('searchKeyword', () => {
   });
   it('tokenizes non-Latin titles', () => {
     expect(searchKeyword('ベンダー', candidates)[0]?.candidate.id).toBe('jp');
+  });
+  it('keeps combining marks (Hindi)', () => {
+    expect(searchKeyword('विक्रेता', candidates)[0]?.candidate.id).toBe('hi');
+  });
+  it('normalizes NFD queries to match NFC titles', () => {
+    expect(searchKeyword('cafe\u0301', candidates)[0]?.candidate.id).toBe('cafe');
+  });
+  it('ignores 1-character query tokens', () => {
+    const r = searchKeyword('how do I add a vendor', candidates);
+    expect(r[0]?.candidate.id).toBe('add-vendor');
+    expect(r.map((x) => x.candidate.id)).not.toContain('invoices');
+  });
+  it('matches plural query to singular title token', () => {
+    expect(searchKeyword('vendors', candidates).map((x) => x.candidate.id)).toContain('add-vendor');
   });
 });
