@@ -97,8 +97,16 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--_accent); o
 :host([position="bottom-left"]) .ktw-panel, :host([position="top-left"]) .ktw-panel { right: auto; left: 0; }
 :host([position="top-right"]) .ktw-panel, :host([position="top-left"]) .ktw-panel { bottom: auto; top: 60px; }
 .ktw-panel[hidden] { display: none; }
+.ktw-search { display: flex; gap: 6px; align-items: center; }
+.ktw-mic {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
+  border: 1px solid #d1d5db; border-radius: 50%; background: none; color: #4b5563;
+}
+.ktw-mic[hidden] { display: none; }
+.ktw-mic[aria-pressed="true"] { border-color: var(--_accent); background: var(--_accent); color: #fff; }
+.ktw-mic svg { width: 16px; height: 16px; }
 .ktw-input {
-  width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: calc(var(--_radius) / 2);
+  flex: 1; min-width: 0; width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: calc(var(--_radius) / 2);
 }
 .ktw-why, .ktw-actions button, .ktw-results button {
   border: 1px solid transparent; border-radius: calc(var(--_radius) / 2); background: none; text-align: left;

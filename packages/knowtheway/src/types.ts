@@ -15,6 +15,8 @@ export interface KnowTheWayConfig {
   /** Path the app is served under, e.g. '/app'. Default: detected from the document's <base href>. */
   basePath?: string;
   allowRecord?: boolean;
+  /** Shows a mic button in the search box where the browser supports speech recognition. Default: true. */
+  voice?: boolean;
   timeoutMs?: number;
   matchThreshold?: number;
   matchTimeoutMs?: number;
