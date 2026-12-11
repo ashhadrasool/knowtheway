@@ -3,9 +3,15 @@ import { visibleContent } from '../src/access/filter';
 import { validateContent } from '../src/content/validate';
 import { isPattern, matchPath } from '../src/routing/match-path';
 import type { Content, Guide, Page, Step } from '../src/types';
+import { appPathOf, appUrl, checkerBasePath } from './urls';
 
 export interface CheckGuidesOptions {
   baseURL?: string;
+  /**
+   * Path the app is served under, such as '/app'. Step paths and a content path starting with '/' are
+   * joined to it, and page URLs are matched with it removed. Default: the path part of `baseURL`.
+   */
+  basePath?: string;
   /** How long to wait for each target to become visible. Default 10000. */
   timeoutMs?: number;
   canSee?: (item: Page | Guide | Step) => boolean;
@@ -40,19 +46,16 @@ class StepFailure extends Error {
   }
 }
 
-function resolveUrl(path: string, baseURL?: string): string {
-  return baseURL ? new URL(path, baseURL).toString() : path;
-}
-
 async function loadContent(
   page: BrowserPage,
   content: Content | string,
+  base: string,
   baseURL?: string,
 ): Promise<{ content?: Content; errors: string[] }> {
   let raw: unknown = content;
   if (typeof content === 'string') {
     try {
-      const response = await page.request.get(resolveUrl(content, baseURL));
+      const response = await page.request.get(appUrl(content, base, baseURL));
       if (!response.ok()) return { errors: [`could not load content from "${content}": HTTP ${response.status()}`] };
       raw = await response.json();
     } catch (err) {
@@ -67,6 +70,7 @@ class GuideChecker {
   constructor(
     private readonly page: BrowserPage,
     private readonly opts: CheckGuidesOptions,
+    private readonly base: string,
   ) {}
 
   private get timeout(): number {
@@ -74,11 +78,11 @@ class GuideChecker {
   }
 
   private async goTo(path: string): Promise<void> {
-    await this.page.goto(resolveUrl(path, this.opts.baseURL), { timeout: this.timeout });
+    await this.page.goto(appUrl(path, this.base, this.opts.baseURL), { timeout: this.timeout });
   }
 
   private onPath(pattern: string): boolean {
-    return matchPath(pattern, new URL(this.page.url()).pathname);
+    return matchPath(pattern, appPathOf(this.page.url(), this.base));
   }
 
   /** Pattern paths are never navigated to; they must be reached by an earlier click. */
@@ -152,7 +156,8 @@ export async function checkGuides(
   content: Content | string,
   opts: CheckGuidesOptions = {},
 ): Promise<GuideCheckResult[]> {
-  const loaded = await loadContent(page, content, opts.baseURL);
+  const base = checkerBasePath(opts.baseURL, opts.basePath);
+  const loaded = await loadContent(page, content, base, opts.baseURL);
   if (!loaded.content) {
     return loaded.errors.map((error) => ({ guideId: CONTENT_GUIDE_ID, ok: false, error }));
   }
@@ -160,7 +165,7 @@ export async function checkGuides(
 
   if (opts.login) await opts.login(page);
 
-  const checker = new GuideChecker(page, opts);
+  const checker = new GuideChecker(page, opts, base);
   const results: GuideCheckResult[] = [];
   for (const guide of guides) results.push(await checker.check(guide));
   return results;

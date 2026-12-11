@@ -268,9 +268,10 @@ test('every guide can be reached', async ({ page }) => {
 Always assert that `results` is non-empty as well as that every result is `ok`. An empty array means nothing was checked (for example, the test user can see no guides), and `[].every(...)` passes.
 
 - It checks every guide the test user can see (use `canSee` to match that user), one result per guide: `{ guideId, ok, failedStep?, missingTarget?, error? }`. A failure in one guide never stops the others.
-- Default "reach" mode walks each guide and checks that every target becomes visible. It clicks `click` steps when the next step depends on it, never clicks a step marked `testSkipClick`, and stops that guide there with a pass.
+- Default "reach" mode walks each guide and checks that every target becomes visible. It clicks every `click` step except the last one, and for `appear:` steps waits for the element to appear. It never clicks a step marked `testSkipClick`; it stops that guide there with a pass.
 - `clickThrough: true` clicks every `click` step and fills `next` steps from `inputs[guideId][stepIndex]`. This creates real records, so use it only against disposable test environments.
 - `login` runs once before any check. The helper never stores credentials.
+- If your app is served under a base path, it is taken from the path part of `baseURL` (`https://host/app/` means `/app`), or set it with the `basePath` option. Step paths and a content path starting with `/` are joined to it, and page URLs are matched with it removed, so content paths stay app-relative.
 - For each guide it navigates (`page.goto`) to the first step's `path` when that path is fixed, and to later fixed paths only when the page is not already there. A pattern path is never navigated to; an earlier click step must get there. This is a full page load, so a guide that relies on in-memory state set earlier in the session can fail in the test and still work for a real user.
 - A content problem (bad URL, invalid JSON) is returned as a single result with `guideId: "(content)"`.
 
