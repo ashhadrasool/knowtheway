@@ -88,8 +88,10 @@ function prepare(inst: Instance): Content {
 }
 
 async function startGuide(inst: Instance, guide: Guide, fromIndex = 0): Promise<void> {
+  const started = inst.runner.start(guide, fromIndex);
+  // set after start: starting synchronously exits the previous guide, whose 'exit' event must not clear this one
   inst.running = guide;
-  await inst.runner.start(guide, fromIndex);
+  await started;
 }
 
 function startById(inst: Instance, guideId: string): boolean {
@@ -102,13 +104,13 @@ function startById(inst: Instance, guideId: string): boolean {
 function onRunnerEvent(inst: Instance, event: RunnerEvent): void {
   if (instance !== inst) return;
   if (event.type === 'step') {
-    const guide = inst.running;
+    const guide = inst.running?.id === event.guideId ? inst.running : inst.content.guides.find((g) => g.id === event.guideId);
     const step = guide?.steps[event.index];
     if (guide && step) emitWidgetEvent({ type: 'step', index: event.index, total: guide.steps.length, text: step.text });
   } else if (event.type === 'missing' || event.type === 'paused') {
     emitWidgetEvent({ type: event.type });
   } else {
-    inst.running = null;
+    if (inst.running?.id === event.guideId) inst.running = null;
     emitWidgetEvent({ type: 'ended' });
   }
 }

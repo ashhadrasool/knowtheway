@@ -13,6 +13,8 @@ export default defineConfig([
     dts: true,
     define,
     loader,
+    // driver.js stays external, but its stylesheet is inlined as a string so Node and bundlers never see a CSS import
+    noExternal: ['driver.js/dist/driver.css'],
   },
   {
     // src/iife.ts assigns the facade to globalThis.KnowTheWay; no globalName, so nothing wraps or overwrites it

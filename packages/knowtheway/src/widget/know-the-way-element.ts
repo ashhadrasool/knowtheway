@@ -103,7 +103,10 @@ class KnowTheWayElement extends Base {
       if (e.key === 'Enter') void this.search(this.input.value);
     });
     this.panel.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') this.closePanel(true);
+      if (e.key !== 'Escape') return;
+      // handled here: a running guide's own Escape listener must not also exit it
+      e.stopPropagation();
+      this.closePanel(true);
     });
     this.whyButton.addEventListener('click', () => this.startWhy());
     this.sync();
@@ -182,6 +185,7 @@ class KnowTheWayElement extends Base {
   }
 
   private closePanel(returnFocus: boolean): void {
+    this.stopWhy();
     this.panel.hidden = true;
     this.launcher.setAttribute('aria-expanded', 'false');
     if (returnFocus) this.launcher.focus();
@@ -292,6 +296,7 @@ class KnowTheWayElement extends Base {
 
   private readonly onWhyKey = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape') return;
+    e.stopPropagation();
     this.stopWhy();
     this.setMessage(null);
   };

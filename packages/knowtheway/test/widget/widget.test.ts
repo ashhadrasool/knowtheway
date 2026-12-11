@@ -254,3 +254,65 @@ describe('<know-the-way>', () => {
     });
   });
 });
+
+describe('guide switching and widget Escape', () => {
+  const guideActive = () => sessionStorage.getItem('ktw:run') !== null;
+
+  it('announces the second guide after switching, and refresh exits it once hidden', async () => {
+    addTarget('vendor-add-btn');
+    addTarget('contact-add-btn');
+    let hideContacts = false;
+    await init({ canSee: (item) => !(hideContacts && 'id' in item && item.id === 'add-contact') });
+    await KnowTheWay.start('add-vendor');
+    await KnowTheWay.start('add-contact');
+
+    expect(q('[aria-live="polite"]').textContent).toBe('Step 1 of 1: Click Add contact.');
+    expect(guideActive()).toBe(true);
+
+    hideContacts = true;
+    const hides = vi.mocked(highlighter.hide).mock.calls.length;
+    KnowTheWay.refresh();
+    expect(guideActive()).toBe(false);
+    expect(vi.mocked(highlighter.hide).mock.calls.length).toBeGreaterThan(hides);
+  });
+
+  it('Escape in the panel closes it without ending the running guide', async () => {
+    addTarget('vendor-add-btn');
+    await init();
+    await KnowTheWay.start('add-vendor');
+    const hides = vi.mocked(highlighter.hide).mock.calls.length;
+    openPanel();
+    q('.ktw-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+
+    expect(q('.ktw-panel').hidden).toBe(true);
+    expect(guideActive()).toBe(true);
+    expect(vi.mocked(highlighter.hide).mock.calls.length).toBe(hides);
+  });
+
+  it('Escape that cancels why mode does not end the running guide', async () => {
+    addTarget('vendor-add-btn');
+    await init();
+    await KnowTheWay.start('add-vendor');
+    openPanel();
+    buttonsByText("Why can't I click this?")[0]?.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(document.documentElement.classList.contains('ktw-why-mode')).toBe(false);
+    expect(guideActive()).toBe(true);
+  });
+
+  it('closing the panel from the launcher leaves why mode and lets host clicks through', async () => {
+    const plain = addTarget('vendor-save-btn');
+    const hostClick = vi.fn();
+    plain.addEventListener('click', hostClick);
+    await init();
+    openPanel();
+    buttonsByText("Why can't I click this?")[0]?.click();
+    q<HTMLButtonElement>('.ktw-launcher').click();
+
+    expect(q('.ktw-panel').hidden).toBe(true);
+    expect(document.documentElement.classList.contains('ktw-why-mode')).toBe(false);
+    plain.click();
+    expect(hostClick).toHaveBeenCalledTimes(1);
+  });
+});

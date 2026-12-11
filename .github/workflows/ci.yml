@@ -18,3 +18,4 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: node packages/knowtheway/scripts/size.mjs
+      - run: node packages/knowtheway/scripts/check-dist.mjs
