@@ -2,7 +2,7 @@ import { visibleContent } from './access/filter';
 import { translateContent } from './content/translate';
 import { validateContent } from './content/validate';
 import { attachReasonTooltips, reasonFor } from './disabled/reasons';
-import { createDriverHighlighter, type Highlighter } from './engine/highlighter';
+import { createDriverHighlighter } from './engine/highlighter';
 import { loadResumableRun } from './engine/run-store';
 import { GuideRunner, type RunnerEvent } from './engine/runner';
 import { toCandidates } from './search/keyword';
@@ -10,6 +10,7 @@ import { DEFAULT_MATCH_THRESHOLD, resolveQuestion } from './search/resolve';
 import type { Candidate, Content, Guide, KnowTheWayConfig } from './types';
 import { defineWidgetElement, emitWidgetEvent, setWidgetHost, type WidgetHost } from './widget/know-the-way-element';
 import { injectGlobalStyles, removeGlobalStyles } from './widget/styles';
+import { highlighterForTests } from './internal/test-hooks';
 
 export type {
   AdvanceOn,
@@ -60,12 +61,6 @@ const EMPTY: Content = { pages: [], guides: [], reasons: [] };
 let instance: Instance | null = null;
 // bumped by init and destroy; an init whose value is stale stops after its fetch
 let generation = 0;
-let highlighterOverride: Highlighter | null = null;
-
-/** @internal Replaces the driver.js highlighter in tests. Pass null to restore it. */
-export function __setHighlighterForTests(highlighter: Highlighter | null): void {
-  highlighterOverride = highlighter;
-}
 
 const getPath = (): string => location.pathname;
 
@@ -176,7 +171,7 @@ export const KnowTheWay: KnowTheWayApi = {
         running: null,
         cleanups: [],
         runner: new GuideRunner({
-          highlighter: highlighterOverride ?? createDriverHighlighter(),
+          highlighter: highlighterForTests() ?? createDriverHighlighter(),
           navigate,
           getPath,
           timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
@@ -220,6 +215,9 @@ export const KnowTheWay: KnowTheWayApi = {
       warn(`refresh failed: ${errorText(err)}`);
       return;
     }
+    // a user who lost access to the running guide must not keep being guided through it
+    const running = inst.running;
+    if (running && !inst.content.guides.some((g) => g.id === running.id)) inst.runner.exit();
     emitWidgetEvent({ type: 'refresh' });
   },
 

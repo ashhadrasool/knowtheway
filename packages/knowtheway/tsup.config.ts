@@ -15,9 +15,9 @@ export default defineConfig([
     loader,
   },
   {
-    entry: { 'knowtheway.iife': 'src/index.ts' },
+    // src/iife.ts assigns the facade to globalThis.KnowTheWay; no globalName, so nothing wraps or overwrites it
+    entry: { 'knowtheway.iife': 'src/iife.ts' },
     format: ['iife'],
-    globalName: 'KnowTheWay',
     noExternal: [/.*/],
     minify: true,
     outExtension: () => ({ js: '.js' }),

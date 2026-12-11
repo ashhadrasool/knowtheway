@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { KnowTheWay, __setHighlighterForTests } from '../../src/index';
+import { KnowTheWay } from '../../src/index';
+import { __setHighlighterForTests } from '../../src/internal/test-hooks';
 import type { Content, KnowTheWayConfig } from '../../src/types';
 import {
   CONTENT,

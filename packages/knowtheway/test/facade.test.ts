@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { KnowTheWay, __setHighlighterForTests } from '../src/index';
+import { KnowTheWay } from '../src/index';
+import { __setHighlighterForTests } from '../src/internal/test-hooks';
 import type { Page, Guide, Step } from '../src/types';
 import {
   CONTENT,
@@ -170,6 +171,38 @@ describe('KnowTheWay.refresh', () => {
     expect(resultLabels()).not.toContain('Remove a vendor');
     expect(resultLabels()).toContain('* Add a vendor');
     expect(await KnowTheWay.start('remove-vendor')).toBe(false);
+  });
+});
+
+describe('KnowTheWay.refresh with a running guide', () => {
+  it('exits a running guide that is no longer visible', async () => {
+    document.body.innerHTML = '<know-the-way></know-the-way>';
+    addTarget('vendor-add-btn');
+    setPath('/vendors');
+    let admin = true;
+    const canSee = (item: Page | Guide | Step) => admin || !('requires' in item && item.requires);
+    const withRemove = { ...CONTENT, guides: CONTENT.guides.map((g) => (g.id === 'remove-vendor' ? { ...g, steps: [{ ...g.steps[0]!, target: 'vendor-add-btn' }] } : g)) };
+    await KnowTheWay.init({ guides: withRemove, canSee });
+    await KnowTheWay.start('remove-vendor');
+    expect(highlighter.shows).toHaveLength(1);
+    expect(sessionStorage.getItem('ktw:run')).not.toBeNull();
+    const hidesBefore = vi.mocked(highlighter.hide).mock.calls.length;
+
+    admin = false;
+    KnowTheWay.refresh();
+
+    expect(vi.mocked(highlighter.hide).mock.calls.length).toBeGreaterThan(hidesBefore);
+    expect(sessionStorage.getItem('ktw:run')).toBeNull();
+    expect(highlighter.shows).toHaveLength(1);
+  });
+
+  it('keeps a running guide that is still visible', async () => {
+    addTarget('vendor-add-btn');
+    setPath('/vendors');
+    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.start('add-vendor');
+    KnowTheWay.refresh();
+    expect(sessionStorage.getItem('ktw:run')).not.toBeNull();
   });
 });
 
