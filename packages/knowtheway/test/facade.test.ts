@@ -114,6 +114,45 @@ describe('KnowTheWay.init', () => {
     expect(highlighter.shows[0]?.spec.index).toBe(1);
   });
 
+  it('resumes the next step after Next loads a new page', async () => {
+    const content = {
+      ...CONTENT,
+      guides: [
+        {
+          id: 'two-pages',
+          title: 'Two pages',
+          steps: [
+            { path: '/vendors', target: 'vendor-add-btn', text: 'On vendors', advanceOn: 'next' as const },
+            { path: '/contacts', target: 'contact-add-btn', text: 'On contacts', advanceOn: 'next' as const },
+          ],
+        },
+      ],
+    };
+    setPath('/vendors');
+    addTarget('vendor-add-btn');
+    // a full page load: the navigation never settles in this document
+    const navigate = vi.fn(() => new Promise<void>(() => undefined));
+    await KnowTheWay.init({ guides: content, navigate });
+    await KnowTheWay.start('two-pages');
+    highlighter.shows[0]?.spec.onNext();
+    expect(navigate).toHaveBeenCalledWith('/contacts');
+
+    // the old document goes away without running any cleanup; only sessionStorage survives
+    const stored = sessionStorage.getItem('ktw:run');
+    KnowTheWay.destroy();
+    document.body.innerHTML = '';
+    if (stored !== null) sessionStorage.setItem('ktw:run', stored);
+    highlighter.shows.length = 0;
+
+    setPath('/contacts');
+    addTarget('contact-add-btn');
+    await KnowTheWay.init({ guides: content, navigate });
+    await flush();
+
+    expect(highlighter.shows).toHaveLength(1);
+    expect(highlighter.shows[0]?.spec.index).toBe(1);
+  });
+
   it('destroys the previous instance when called twice', async () => {
     addTarget('vendor-add-btn');
     setPath('/vendors');

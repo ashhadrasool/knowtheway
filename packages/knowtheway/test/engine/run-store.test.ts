@@ -109,6 +109,14 @@ describe('run-store', () => {
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
+  it('resumes on the next page only when the step that lives there was saved', () => {
+    // a guide moving from /vendors to /vendors/42 must save step 2 before the page changes
+    saveRun({ guideId: 'invite', stepIndex: 2 }, NOW);
+    expect(loadResumableRun(content, '/vendors/42', NOW)).toMatchObject({ stepIndex: 2 });
+    saveRun({ guideId: 'invite', stepIndex: 1 }, NOW);
+    expect(loadResumableRun(content, '/vendors/42', NOW)).toBeNull();
+  });
+
   it('returns null without throwing on corrupt JSON', () => {
     sessionStorage.setItem(KEY, '{not json');
     expect(loadResumableRun(content, '/vendors', NOW)).toBeNull();

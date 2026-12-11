@@ -124,6 +124,8 @@ export class GuideRunner {
     }
     this.index = index;
     this.inFlight = run;
+    // saved before any navigation: a full page load must find this step, not the one before it
+    saveRun({ guideId: guide.id, stepIndex: index });
     // the previous popover must not linger while the next target loads
     if (!findVisibleTarget(step.target)) this.deps.highlighter.hide();
 
@@ -156,17 +158,20 @@ export class GuideRunner {
       // not generation-bound: exit is idempotent and must work while the next step loads
       onExit: () => this.exit(),
     });
-    saveRun({ guideId: guide.id, stepIndex: index });
     this.deps.onEvent({ type: 'step', guideId: guide.id, index });
-    this.armAdvance(step, el, ifCurrent(() => void this.next()));
+    this.armAdvance(guide, index, el, ifCurrent(() => void this.next()));
   }
 
-  private armAdvance(step: Step, el: HTMLElement, advance: () => void): void {
+  private armAdvance(guide: Guide, index: number, el: HTMLElement, advance: () => void): void {
+    const step = guide.steps[index] as Step;
     if (step.advanceOn === 'click') {
       // the click may make the host router navigate; claim the transition now so that route change is not a pause,
       // and advance after the event so a link's own handler still runs and cancels the browser's full-page navigation
       const onClick = (): void => {
         this.inFlight = this.generation;
+        // a real link may load a new page before the deferred advance runs; that page must resume the next step
+        if (guide.steps[index + 1]) saveRun({ guideId: guide.id, stepIndex: index + 1 });
+        else clearRun();
         const timer = setTimeout(advance, 0);
         this.cleanups.push(() => clearTimeout(timer));
       };

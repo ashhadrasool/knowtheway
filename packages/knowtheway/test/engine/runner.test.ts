@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Highlighter, PopoverSpec } from '../../src/engine/highlighter';
+import { loadResumableRun } from '../../src/engine/run-store';
 import { GuideRunner, type RunnerEvent } from '../../src/engine/runner';
 import type { Guide } from '../../src/types';
 
@@ -423,5 +424,64 @@ describe('GuideRunner', () => {
     t.lastSpec().onExit();
     expect(t.events[t.events.length - 1]).toEqual({ type: 'exit', guideId: 'add-vendor' });
     expect(sessionStorage.getItem('ktw:run')).toBeNull();
+  });
+  describe('multi-page resume', () => {
+    const twoPages: Guide = {
+      id: 'two-pages',
+      title: 'Two pages',
+      steps: [
+        { path: '/a', target: 'on-a', text: 'On A', advanceOn: 'next' },
+        { path: '/b', target: 'on-b', text: 'On B', advanceOn: 'next' },
+      ],
+    };
+    const linkGuide: Guide = {
+      id: 'link',
+      title: 'Link',
+      steps: [
+        { path: '/a', target: 'go-b', text: 'Open B', advanceOn: 'click' },
+        { path: '/b', target: 'on-b', text: 'On B', advanceOn: 'next' },
+      ],
+    };
+    const content = { pages: [], reasons: [], guides: [twoPages, linkGuide] };
+
+    it('saves the next step before navigating on Next, so the new page resumes it', async () => {
+      const t = setup('/a');
+      addTarget('on-a');
+      let savedAtNavigate: unknown;
+      // a full page load: the document unloads during navigate, so nothing after it runs
+      t.navigate.mockImplementation(() => {
+        savedAtNavigate = JSON.parse(sessionStorage.getItem('ktw:run') ?? 'null');
+        return new Promise<void>(() => undefined) as unknown as void;
+      });
+      await t.runner.start(twoPages);
+
+      void t.runner.next();
+      expect(t.navigate).toHaveBeenCalledWith('/b');
+      expect(savedAtNavigate).toMatchObject({ guideId: 'two-pages', stepIndex: 1 });
+      expect(loadResumableRun(content, '/b')).toMatchObject({ guideId: 'two-pages', stepIndex: 1 });
+    });
+
+    it('saves the next step when a click step is clicked, so the page the link opens resumes it', async () => {
+      const t = setup('/a', 1000);
+      const link = addTarget('go-b');
+      await t.runner.start(linkGuide);
+
+      link.click();
+      // the browser follows the link before the deferred advance runs
+      expect(JSON.parse(sessionStorage.getItem('ktw:run') ?? 'null')).toMatchObject({ guideId: 'link', stepIndex: 1 });
+      expect(loadResumableRun(content, '/b')).toMatchObject({ guideId: 'link', stepIndex: 1 });
+      t.runner.exit();
+    });
+
+    it('clears the saved run when the last click step is clicked', async () => {
+      const t = setup('/vendors', 1000);
+      addTarget('add-vendor');
+      addTarget('vendor-name');
+      const save = addTarget('vendor-save');
+      await t.runner.start(addVendor, 2);
+      expect(sessionStorage.getItem('ktw:run')).not.toBeNull();
+      save.click();
+      expect(sessionStorage.getItem('ktw:run')).toBeNull();
+    });
   });
 });
