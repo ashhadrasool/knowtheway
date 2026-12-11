@@ -26,6 +26,8 @@ jobs:
       # Node 24 normally ships a new enough npm; this step makes the requirement explicit.
       - run: npm install -g npm@^11.5.1
       - run: npm ci
+      # the example app type-checks against the built package types, as in ci.yml
+      - run: npm run build -w knowtheway
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
