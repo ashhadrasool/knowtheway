@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NO_REASON_TEXT, attachReasonTooltips, reasonFor } from '../../src/disabled/reasons';
 import type { Reason } from '../../src/types';
+import { stubPopoverApi } from '../dom/popover-stub';
 
 const REASONS: Reason[] = [
   { id: 'needs-contact', text: 'Add a primary contact first.' },
@@ -258,5 +259,59 @@ describe('attachReasonTooltips', () => {
     await tick();
     expect(spy).not.toHaveBeenCalled();
     expect(tooltips().length).toBe(1);
+  });
+});
+
+describe('attachReasonTooltips placement and top layer', () => {
+  let detach: (() => void) | null = null;
+  let popover: ReturnType<typeof stubPopoverApi>;
+  const innerHeight = window.innerHeight;
+
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    popover = stubPopoverApi();
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('ktw-tooltip') ? 40 : 0;
+    });
+  });
+
+  afterEach(() => {
+    detach?.();
+    detach = null;
+    popover.restore();
+    vi.restoreAllMocks();
+    Object.defineProperty(window, 'innerHeight', { value: innerHeight, configurable: true });
+  });
+
+  function buttonAt(top: number, bottom: number): HTMLButtonElement {
+    const button = makeButton('needs-contact');
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ top, bottom, left: 10, right: 60, width: 50, height: bottom - top, x: 10, y: top, toJSON: () => ({}) } as DOMRect);
+    return button;
+  }
+
+  it('shows the tooltip in the top layer, above popover menus', () => {
+    const button = buttonAt(100, 120);
+    detach = attachReasonTooltips(() => REASONS);
+    fire(button, 'pointerover');
+    const tip = document.querySelector('.ktw-tooltip') as HTMLElement;
+    expect(tip.getAttribute('popover')).toBe('manual');
+    expect(popover.isOpen(tip)).toBe(true);
+  });
+
+  it('opens below the control when there is room', () => {
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+    const button = buttonAt(100, 120);
+    detach = attachReasonTooltips(() => REASONS);
+    fire(button, 'pointerover');
+    expect((document.querySelector('.ktw-tooltip') as HTMLElement).style.top).toBe('126px');
+  });
+
+  it('flips above the control when there is no room below', () => {
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+    const button = buttonAt(760, 780);
+    detach = attachReasonTooltips(() => REASONS);
+    fire(button, 'pointerover');
+    // 760 - 6 gap - 40 height
+    expect((document.querySelector('.ktw-tooltip') as HTMLElement).style.top).toBe('714px');
   });
 });
