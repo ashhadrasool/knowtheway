@@ -193,6 +193,8 @@ Guide, reason and title text is plain text, never HTML. Markup is shown literall
 
 Paths in the content file are app-relative. If your app is served under a base path (for example `/app/`), KnowTheWay detects it from `<base href>` and strips it before matching, and adds it back when it navigates without a `navigate` function. Your `navigate` function always receives the app-relative path (`/vendors`), which is what routers expect. Set `basePath` in the config to override the detection.
 
+Hash-based routing (`/#/vendors`) is not supported in v1. KnowTheWay reads the current route from `location.pathname` and there is no config option to read it from somewhere else, so with a hash router every page looks like `/`. A `navigate` function only changes how KnowTheWay moves between pages, not how it reads the current one. Use path-based (HTML5 history) routing.
+
 ### Text and translation
 
 If `t` is not supplied, content strings are shown as written. If `t` is supplied, every human-readable content string is a key passed to `t`: page and guide `title`, each `keywords` entry, step `text` and reason `text`. Search, the candidates sent to `match` and the display all use the translated strings. Widget labels also go through `t` (keys start with `ktw.`) and fall back to English when `t` returns the key unchanged. Call `KnowTheWay.refresh()` after the language changes.
