@@ -1,0 +1,195 @@
+import { isPattern, matchPath } from '../routing/match-path';
+import type { Guide, Step } from '../types';
+import type { Highlighter } from './highlighter';
+import { clearRun, saveRun } from './run-store';
+import { findVisibleTarget, waitForTarget } from './wait-for';
+
+export type RunnerEvent =
+  | { type: 'step'; guideId: string; index: number }
+  | { type: 'missing'; guideId: string; index: number }
+  | { type: 'paused'; guideId: string; index: number }
+  | { type: 'done'; guideId: string }
+  | { type: 'exit'; guideId: string };
+
+export interface RunnerDeps {
+  highlighter: Highlighter;
+  navigate: (path: string) => void | Promise<unknown>;
+  getPath: () => string;
+  timeoutMs: number;
+  onEvent: (e: RunnerEvent) => void;
+}
+
+const APPEAR = 'appear:';
+
+export class GuideRunner {
+  private guide: Guide | null = null;
+  private index = 0;
+  // bumped on every transition; async continuations from an older value do nothing
+  private generation = 0;
+  private cleanups: (() => void)[] = [];
+
+  constructor(private readonly deps: RunnerDeps) {}
+
+  get active(): { guideId: string; index: number } | null {
+    return this.guide ? { guideId: this.guide.id, index: this.index } : null;
+  }
+
+  async start(guide: Guide, fromIndex = 0): Promise<void> {
+    if (this.guide) this.exit();
+    this.guide = guide;
+    document.addEventListener('keydown', this.onKeydown);
+    await this.go(fromIndex);
+  }
+
+  async next(): Promise<void> {
+    if (this.guide) await this.go(this.index + 1);
+  }
+
+  async back(): Promise<void> {
+    if (this.guide && this.index > 0) await this.go(this.index - 1);
+  }
+
+  async retry(): Promise<void> {
+    if (this.guide) await this.go(this.index);
+  }
+
+  async resume(): Promise<void> {
+    const guide = this.guide;
+    if (!guide) return;
+    const run = this.begin();
+    const anchor = this.anchorPath(guide, this.index);
+    if (anchor !== undefined && !isPattern(anchor) && !matchPath(anchor, this.deps.getPath())) {
+      await this.navigateTo(anchor);
+      if (run !== this.generation) return;
+    }
+    await this.go(this.index);
+  }
+
+  exit(): void {
+    const guide = this.guide;
+    if (!guide) return;
+    this.stop();
+    this.deps.onEvent({ type: 'exit', guideId: guide.id });
+  }
+
+  onRouteChange(path: string): void {
+    const guide = this.guide;
+    const step = guide?.steps[this.index];
+    if (!guide || !step) return;
+    if (findVisibleTarget(step.target)) return;
+    const anchor = this.anchorPath(guide, this.index);
+    if (anchor !== undefined && matchPath(anchor, path)) return;
+    this.begin();
+    this.deps.highlighter.hide();
+    this.deps.onEvent({ type: 'paused', guideId: guide.id, index: this.index });
+  }
+
+  private readonly onKeydown = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape') this.exit();
+  };
+
+  /** Starts a new transition: invalidates pending work and removes step listeners. */
+  private begin(): number {
+    this.generation++;
+    for (const cleanup of this.cleanups.splice(0)) cleanup();
+    return this.generation;
+  }
+
+  private stop(): void {
+    this.begin();
+    this.guide = null;
+    document.removeEventListener('keydown', this.onKeydown);
+    this.deps.highlighter.hide();
+    clearRun();
+  }
+
+  private finish(guide: Guide): void {
+    this.stop();
+    this.deps.onEvent({ type: 'done', guideId: guide.id });
+  }
+
+  private async go(index: number): Promise<void> {
+    const guide = this.guide;
+    if (!guide) return;
+    const run = this.begin();
+    const step = guide.steps[index];
+    if (!step) {
+      this.finish(guide);
+      return;
+    }
+    this.index = index;
+
+    if (step.path !== undefined && !isPattern(step.path) && !matchPath(step.path, this.deps.getPath())) {
+      await this.navigateTo(step.path);
+      if (run !== this.generation) return;
+    }
+
+    const el = await waitForTarget(step.target, this.deps.timeoutMs);
+    if (run !== this.generation) return;
+    if (!el) {
+      this.deps.highlighter.hide();
+      this.deps.onEvent({ type: 'missing', guideId: guide.id, index });
+      return;
+    }
+
+    el.scrollIntoView?.({ block: 'center' });
+    const ifCurrent = (fn: () => void) => () => {
+      if (run === this.generation) fn();
+    };
+    this.deps.highlighter.show(el, {
+      text: step.text,
+      index,
+      total: guide.steps.length,
+      showNext: step.advanceOn === 'next',
+      showBack: index > 0,
+      onNext: ifCurrent(() => void this.next()),
+      onBack: ifCurrent(() => void this.back()),
+      onExit: ifCurrent(() => this.exit()),
+    });
+    saveRun({ guideId: guide.id, stepIndex: index });
+    this.deps.onEvent({ type: 'step', guideId: guide.id, index });
+    this.armAdvance(step, el, ifCurrent(() => void this.next()));
+  }
+
+  private armAdvance(step: Step, el: HTMLElement, advance: () => void): void {
+    if (step.advanceOn === 'click') {
+      el.addEventListener('click', advance, { once: true });
+      this.cleanups.push(() => el.removeEventListener('click', advance));
+    } else if (step.advanceOn.startsWith(APPEAR)) {
+      this.watchFor(step.advanceOn.slice(APPEAR.length), advance);
+    }
+  }
+
+  /** Calls `advance` once the target appears; no timeout, the user may take a while. */
+  private watchFor(id: string, advance: () => void): void {
+    const observer = new MutationObserver(() => {
+      if (findVisibleTarget(id)) {
+        observer.disconnect();
+        advance();
+      }
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    this.cleanups.push(() => observer.disconnect());
+    if (findVisibleTarget(id)) {
+      observer.disconnect();
+      queueMicrotask(advance);
+    }
+  }
+
+  private async navigateTo(path: string): Promise<void> {
+    try {
+      await this.deps.navigate(path);
+    } catch {
+      // a failed navigation surfaces as a missing target after the wait
+    }
+  }
+
+  /** Nearest step path at or before `index`; steps without a path stay on the previous page. */
+  private anchorPath(guide: Guide, index: number): string | undefined {
+    for (let i = index; i >= 0; i--) {
+      const path = guide.steps[i]?.path;
+      if (path !== undefined) return path;
+    }
+    return undefined;
+  }
+}
