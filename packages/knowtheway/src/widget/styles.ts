@@ -98,6 +98,19 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--_accent); o
 .ktw-results { list-style: none; margin: 10px 0 0; padding: 0; }
 .ktw-results button { display: block; width: 100%; padding: 6px 8px; }
 .ktw-results button:hover { background: #f3f4f6; }
+.ktw-recorder {
+  position: absolute; bottom: 60px; right: 0; width: 320px; padding: 12px;
+  border-radius: var(--_radius); background: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+:host([position="bottom-left"]) .ktw-recorder, :host([position="top-left"]) .ktw-recorder { right: auto; left: 0; }
+:host([position="top-right"]) .ktw-recorder, :host([position="top-left"]) .ktw-recorder { bottom: auto; top: 60px; }
+.ktw-recorder-title { margin: 0 0 6px; font-weight: 600; }
+.ktw-recorder-json {
+  max-height: 200px; margin: 0 0 8px; padding: 8px; overflow: auto; border-radius: calc(var(--_radius) / 2);
+  background: #f3f4f6; font: 12px/1.4 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all;
+}
+.ktw-recorder .ktw-actions button { padding: 4px 10px; border: 1px solid var(--_accent); border-radius: calc(var(--_radius) / 2); background: none; color: var(--_accent); }
+.ktw-recorder .ktw-actions button:disabled { opacity: .5; cursor: not-allowed; }
 .ktw-live {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }

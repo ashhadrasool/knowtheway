@@ -18,6 +18,14 @@ export interface WidgetHost {
   exit(): void;
 }
 
+/** What the recorder panel needs: the current JSON, whether recording is on, and a way to stop. */
+export interface RecorderView {
+  json(): string;
+  active(): boolean;
+  stop(): void;
+  filename: string;
+}
+
 export type WidgetEvent =
   | { type: 'step'; index: number; total: number; text: string }
   | { type: 'missing' }
@@ -42,15 +50,31 @@ const STRINGS: Record<string, string> = {
   'ktw.step.retry': 'Retry',
   'ktw.step.resume': 'Resume',
   'ktw.step.exit': 'Exit',
+  'ktw.recorder.title': 'Recording guide',
+  'ktw.recorder.stop': 'Stop',
+  'ktw.recorder.copy': 'Copy',
+  'ktw.recorder.download': 'Download',
 };
 
 let host: WidgetHost | null = null;
+let recorderView: RecorderView | null = null;
 const mounted = new Set<KnowTheWayElement>();
 
 /** Connects every `<know-the-way>` to an instance, or disables them all when `next` is null. */
 export function setWidgetHost(next: WidgetHost | null): void {
   host = next;
   for (const el of mounted) el.sync();
+}
+
+/** Shows the recorder panel in every `<know-the-way>`, or removes it when `next` is null. */
+export function setRecorderView(next: RecorderView | null): void {
+  recorderView = next;
+  for (const el of mounted) el.syncRecorder();
+}
+
+/** Re-renders the recorder panel after its data changed. */
+export function refreshRecorderView(): void {
+  for (const el of mounted) el.syncRecorder();
 }
 
 export function emitWidgetEvent(event: WidgetEvent): void {
@@ -64,6 +88,21 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, 
   if (text !== undefined) el.textContent = text;
   if (el instanceof HTMLButtonElement) el.type = 'button';
   return el;
+}
+
+function downloadJson(filename: string, json: string): void {
+  const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.hidden = true;
+  document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
 }
 
 type Action = [label: string, run: () => void];
@@ -80,6 +119,7 @@ class KnowTheWayElement extends Base {
   private readonly message = make('div', 'ktw-message');
   private readonly results = make('ul', 'ktw-results');
   private readonly live = make('div', 'ktw-live');
+  private recorderPanel: HTMLElement | null = null;
   private shown: Candidate[] = [];
   private searchSeq = 0;
   private why = false;
@@ -115,11 +155,58 @@ class KnowTheWayElement extends Base {
   connectedCallback(): void {
     mounted.add(this);
     this.sync();
+    this.syncRecorder();
   }
 
   disconnectedCallback(): void {
     mounted.delete(this);
     this.stopWhy();
+    this.syncRecorder(true);
+  }
+
+  /** Renders or removes the recorder panel to match the current recorder view. */
+  syncRecorder(detached = false): void {
+    const view = detached ? null : recorderView;
+    if (!view) {
+      this.recorderPanel?.remove();
+      this.recorderPanel = null;
+      return;
+    }
+    const json = view.json();
+    const panel = this.recorderPanel ?? this.buildRecorderPanel();
+    const pre = panel.querySelector('.ktw-recorder-json');
+    if (pre) pre.textContent = json;
+    const stop = panel.querySelector<HTMLButtonElement>('.ktw-recorder-stop');
+    if (stop) stop.disabled = !view.active();
+  }
+
+  private buildRecorderPanel(): HTMLElement {
+    const panel = make('div', 'ktw-recorder');
+    panel.setAttribute('role', 'region');
+    panel.setAttribute('aria-label', this.s('ktw.recorder.title'));
+    const json = make('pre', 'ktw-recorder-json');
+    const row = make('div', 'ktw-actions');
+    const action = (cls: string, key: string, run: (view: RecorderView) => void) => {
+      const button = make('button', cls, this.s(key));
+      button.addEventListener('click', () => {
+        if (recorderView) run(recorderView);
+      });
+      return button;
+    };
+    row.append(
+      action('ktw-recorder-stop', 'ktw.recorder.stop', (view) => {
+        view.stop();
+        this.syncRecorder();
+      }),
+      action('ktw-recorder-copy', 'ktw.recorder.copy', (view) => {
+        void navigator.clipboard?.writeText?.(view.json())?.catch(() => undefined);
+      }),
+      action('ktw-recorder-download', 'ktw.recorder.download', (view) => downloadJson(view.filename, view.json())),
+    );
+    panel.append(make('p', 'ktw-recorder-title', this.s('ktw.recorder.title')), json, row);
+    this.root.append(panel);
+    this.recorderPanel = panel;
+    return panel;
   }
 
   /** Re-reads the host: enables or disables the button and refreshes UI strings. */

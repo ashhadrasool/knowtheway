@@ -5,10 +5,18 @@ import { attachReasonTooltips, reasonFor } from './disabled/reasons';
 import { createDriverHighlighter } from './engine/highlighter';
 import { loadResumableRun } from './engine/run-store';
 import { GuideRunner, type RunnerEvent } from './engine/runner';
+import { Recorder } from './recorder/recorder';
 import { toCandidates } from './search/keyword';
 import { DEFAULT_MATCH_THRESHOLD, resolveQuestion } from './search/resolve';
 import type { Candidate, Content, Guide, KnowTheWayConfig } from './types';
-import { defineWidgetElement, emitWidgetEvent, setWidgetHost, type WidgetHost } from './widget/know-the-way-element';
+import {
+  defineWidgetElement,
+  emitWidgetEvent,
+  refreshRecorderView,
+  setRecorderView,
+  setWidgetHost,
+  type WidgetHost,
+} from './widget/know-the-way-element';
 import { injectGlobalStyles, removeGlobalStyles } from './widget/styles';
 import { highlighterForTests } from './internal/test-hooks';
 
@@ -39,6 +47,7 @@ export interface KnowTheWayApi {
   start(guideId: string): Promise<boolean>;
   /** Tells a running guide that the host router changed the route. */
   routeChanged(): void;
+  /** Starts recording clicks on `[data-guide]` elements into a guide. Throws unless `allowRecord` is true. */
   record(): void;
   destroy(): void;
 }
@@ -53,6 +62,7 @@ interface Instance {
   navigate: (path: string) => void | Promise<unknown>;
   running: Guide | null;
   cleanups: (() => void)[];
+  recorder: Recorder | null;
 }
 
 const LOG_PREFIX = '[knowtheway]';
@@ -153,6 +163,27 @@ function createHost(inst: Instance): WidgetHost {
   };
 }
 
+function startRecording(inst: Instance): void {
+  if (inst.recorder) return;
+  const recorder = new Recorder(getPath, refreshRecorderView);
+  inst.recorder = recorder;
+  recorder.start();
+  const stop = () => {
+    recorder.stop();
+    if (inst.recorder === recorder) inst.recorder = null;
+  };
+  setRecorderView({
+    json: () => JSON.stringify(recorder.toGuide(), null, 2),
+    active: () => inst.recorder === recorder,
+    stop,
+    filename: 'recorded-guide.json',
+  });
+  inst.cleanups.push(() => {
+    stop();
+    setRecorderView(null);
+  });
+}
+
 function onPopState(): void {
   KnowTheWay.routeChanged();
 }
@@ -172,6 +203,7 @@ export const KnowTheWay: KnowTheWayApi = {
         navigate,
         running: null,
         cleanups: [],
+        recorder: null,
         runner: new GuideRunner({
           highlighter: highlighterForTests() ?? createDriverHighlighter(),
           navigate,
@@ -200,6 +232,9 @@ export const KnowTheWay: KnowTheWayApi = {
         const saved = loadResumableRun(inst.content, getPath());
         const guide = saved && inst.content.guides.find((g) => g.id === saved.guideId);
         if (saved && guide) void startGuide(inst, guide, saved.stepIndex);
+      }
+      if (run === generation && config.allowRecord === true && new URLSearchParams(location.search).get('ktw-record') === '1') {
+        startRecording(inst);
       }
     } catch (err) {
       errors.push(`init failed: ${errorText(err)}`);
@@ -237,6 +272,7 @@ export const KnowTheWay: KnowTheWayApi = {
 
   record() {
     if (instance?.config.allowRecord !== true) throw new Error('Recording is disabled');
+    startRecording(instance);
   },
 
   destroy() {
