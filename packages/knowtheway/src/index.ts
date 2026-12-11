@@ -131,6 +131,7 @@ function createHost(inst: Instance): WidgetHost {
   const { config, runner } = inst;
   return {
     t: config.t,
+    voice: config.voice !== false,
     search: (query) =>
       resolveQuestion(query, toCandidates(inst.content), {
         match: config.match,

@@ -162,6 +162,7 @@ All fields except `guides` are optional.
 | `whyPhrases` | `string[]` | English phrases such as "why is", "why can't I", "greyed out", "disabled" | Phrases that switch the widget to "Why can't I click this?" mode. Pass your own for other languages. |
 | `basePath` | `string` | detected from `<base href>`, else none | Path the app is served under, such as `/app`. |
 | `allowRecord` | `boolean` | `false` | Allows the recorder. Use for development only. |
+| `voice` | `boolean` | `true` | Shows a mic button in the search box, see [Voice input](#voice-input). |
 | `timeoutMs` | `number` | `10000` | How long to wait for a step's element before showing "This step isn't available right now". |
 | `matchThreshold` | `number` | `0.5` | Keyword score below which `match` is asked. |
 | `matchTimeoutMs` | `number` | `8000` | How long to wait for `match` before treating it as no answer. |
@@ -253,6 +254,17 @@ You help users find the right page or guide in a web app.
 Below is a list of options (id, title, keywords) and a user question.
 Pick the single best id from this list for the user's question, or reply null. Reply with the id only.
 ```
+
+## Voice input
+
+Where the browser supports speech recognition, the search box has a mic button. Tapping it listens for one question. The words fill the box as the user speaks, and the widget searches them when the user stops, the same as pressing Enter. Tapping the mic again, or closing the panel, cancels.
+
+- The mic only listens after a tap. It never starts by itself.
+- It uses the browser's built-in Web Speech API. There is no API key and no extra cost. A spoken question only reaches your `match` hook in the same cases a typed one would.
+- Chrome and Edge send the audio to Google, and Safari sends it to Apple, to turn it into text. If that does not fit your privacy rules, pass `voice: false` to hide the button.
+- Firefox has no speech recognition, so the button does not show there.
+- The language is the page's `<html lang>`, else the browser's language.
+- Its text uses the keys `ktw.voice.start`, `ktw.voice.stop`, `ktw.voice.denied`, `ktw.voice.none` and `ktw.voice.error`, which you can translate through `t`.
 
 ## Testing your guides
 

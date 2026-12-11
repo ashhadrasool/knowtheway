@@ -3,10 +3,13 @@ import type { Candidate, Reason } from '../types';
 import { uiText } from './strings';
 import { raiseToTopLayer } from '../dom/top-layer';
 import { PANEL_CSS } from './styles';
+import { listen, speechRecognitionCtor } from './voice';
 
 /** What the element needs from an initialized KnowTheWay instance. */
 export interface WidgetHost {
   t?: (key: string) => string;
+  /** Whether the mic button may show (it also needs browser support). */
+  voice?: boolean;
   search(query: string): Promise<Resolution>;
   /** The same candidates as currently visible and translated; hidden ones are dropped. */
   current(list: Candidate[]): Candidate[];
@@ -86,6 +89,16 @@ function downloadJson(root: ShadowRoot, filename: string, json: string): void {
 
 type Action = [label: string, run: () => void];
 
+const MIC_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
+  '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+
+const VOICE_ERRORS: Record<string, string> = {
+  'not-allowed': 'ktw.voice.denied',
+  'service-not-allowed': 'ktw.voice.denied',
+  'no-speech': 'ktw.voice.none',
+};
+
 // Lets the module load where HTMLElement does not exist (server rendering); the element is only defined in a browser.
 const Base = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement) as typeof HTMLElement;
 
@@ -94,6 +107,8 @@ class KnowTheWayElement extends Base {
   private readonly launcher = make('button', 'ktw-launcher', '?');
   private readonly panel = make('div', 'ktw-panel');
   private readonly input = make('input', 'ktw-input');
+  private readonly mic = make('button', 'ktw-mic');
+  private voiceSession: { abort(): void } | null = null;
   private readonly whyButton = make('button', 'ktw-why');
   private readonly message = make('div', 'ktw-message');
   private readonly results = make('ul', 'ktw-results');
@@ -118,7 +133,11 @@ class KnowTheWayElement extends Base {
     this.launcher.setAttribute('aria-expanded', 'false');
     this.input.type = 'search';
     this.live.setAttribute('aria-live', 'polite');
-    this.panel.append(this.input, this.whyButton, this.message, this.results);
+    // static markup, no host content
+    this.mic.innerHTML = MIC_ICON;
+    const searchRow = make('div', 'ktw-search');
+    searchRow.append(this.input, this.mic);
+    this.panel.append(searchRow, this.whyButton, this.message, this.results);
     this.root.append(style, this.launcher, this.panel, this.live);
 
     this.launcher.addEventListener('click', () => (this.panel.hidden ? this.openPanel() : this.closePanel(true)));
@@ -133,6 +152,7 @@ class KnowTheWayElement extends Base {
       this.closePanel(true);
     });
     this.whyButton.addEventListener('click', () => this.startWhy());
+    this.mic.addEventListener('click', () => (this.voiceSession ? this.stopVoice() : this.startVoice()));
     this.sync();
   }
 
@@ -149,6 +169,7 @@ class KnowTheWayElement extends Base {
     document.removeEventListener('toggle', this.onPageToggle, true);
     mounted.delete(this);
     this.stopWhy();
+    this.stopVoice();
     this.syncRecorder(true);
   }
 
@@ -207,6 +228,8 @@ class KnowTheWayElement extends Base {
     this.input.placeholder = this.s('ktw.search.placeholder');
     this.input.setAttribute('aria-label', this.s('ktw.search.label'));
     this.whyButton.textContent = this.s('ktw.why.button');
+    this.mic.hidden = !(host?.voice && speechRecognitionCtor());
+    this.setMicState();
     if (!ready) {
       this.stopWhy();
       this.closePanel(false);
@@ -259,6 +282,7 @@ class KnowTheWayElement extends Base {
 
   private closePanel(returnFocus: boolean): void {
     this.stopWhy();
+    this.stopVoice();
     this.panel.hidden = true;
     this.launcher.setAttribute('aria-expanded', 'false');
     if (returnFocus) this.launcher.focus();
@@ -308,6 +332,50 @@ class KnowTheWayElement extends Base {
       this.setMessage(this.s('ktw.search.none'));
       this.renderResults(resolution.suggestions);
     }
+  }
+
+  private startVoice(): void {
+    if (!host) return;
+    this.setMessage(null);
+    const session = listen({
+      lang: document.documentElement.lang || navigator.language,
+      onText: (text) => {
+        this.input.value = text;
+      },
+      onFinal: (text) => {
+        this.voiceIdle();
+        this.input.value = text;
+        void this.search(text);
+      },
+      onError: (code) => {
+        this.voiceIdle();
+        if (code !== 'aborted') this.setMessage(this.s(VOICE_ERRORS[code] ?? 'ktw.voice.error'));
+      },
+      onEnd: () => this.voiceIdle(),
+    });
+    if (!session) {
+      this.setMessage(this.s('ktw.voice.error'));
+      return;
+    }
+    this.voiceSession = session;
+    this.setMicState();
+  }
+
+  private stopVoice(): void {
+    const session = this.voiceSession;
+    this.voiceIdle();
+    session?.abort();
+  }
+
+  private voiceIdle(): void {
+    this.voiceSession = null;
+    this.setMicState();
+  }
+
+  private setMicState(): void {
+    const on = this.voiceSession !== null;
+    this.mic.setAttribute('aria-pressed', String(on));
+    this.mic.setAttribute('aria-label', this.s(on ? 'ktw.voice.stop' : 'ktw.voice.start'));
   }
 
   private renderResults(list: Candidate[]): void {
