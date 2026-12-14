@@ -1,4 +1,5 @@
 import type { Resolution } from '../search/resolve';
+import { HISTORY_KEY } from '../search/history-store';
 import type { Candidate, Reason } from '../types';
 import { uiText } from './strings';
 import { raiseToTopLayer } from '../dom/top-layer';
@@ -40,7 +41,8 @@ export type WidgetEvent =
   | { type: 'paused' }
   | { type: 'blocked'; dismiss: boolean }
   | { type: 'ended' }
-  | { type: 'refresh' };
+  | { type: 'refresh' }
+  | { type: 'history' };
 
 let host: WidgetHost | null = null;
 let recorderView: RecorderView | null = null;
@@ -122,6 +124,7 @@ class KnowTheWayElement extends Base {
   private recorderPanel: HTMLElement | null = null;
   private shown: Candidate[] = [];
   private searchSeq = 0;
+  private searching = false;
   private why = false;
   /** Another popover opened (toggle events do not bubble, so this listens in the capture phase): move back on top. */
   private readonly onPageToggle = (e: Event): void => {
@@ -169,11 +172,13 @@ class KnowTheWayElement extends Base {
     this.syncRecorder();
     // Stay clickable above popover overlays the host opens later (menus, dialogs).
     document.addEventListener('toggle', this.onPageToggle, true);
+    window.addEventListener('storage', this.onStorage);
     raiseToTopLayer(this);
   }
 
   disconnectedCallback(): void {
     document.removeEventListener('toggle', this.onPageToggle, true);
+    window.removeEventListener('storage', this.onStorage);
     mounted.delete(this);
     this.stopWhy();
     this.stopVoice();
@@ -249,7 +254,9 @@ class KnowTheWayElement extends Base {
   }
 
   handle(event: WidgetEvent): void {
-    if (event.type === 'step') {
+    if (event.type === 'history') {
+      this.syncStartOver();
+    } else if (event.type === 'step') {
       this.announce(this.format('ktw.step.announce', { n: event.index + 1, total: event.total, text: event.text }));
       if (this.runnerMessage) this.closePanel(false);
       this.clearRunnerMessage();
@@ -335,6 +342,16 @@ class KnowTheWayElement extends Base {
     this.message.replaceChildren(...nodes);
   }
 
+  // another tab of the site asked a question or started over: the history is shared
+  private readonly onStorage = (e: StorageEvent): void => {
+    if (e.key === null || e.key === HISTORY_KEY) this.syncStartOver();
+  };
+
+  private setSearching(searching: boolean): void {
+    this.searching = searching;
+    this.panel.setAttribute('aria-busy', String(searching));
+  }
+
   private syncStartOver(): void {
     this.startOverButton.hidden = !host?.hasHistory();
   }
@@ -342,6 +359,7 @@ class KnowTheWayElement extends Base {
   private startOver(): void {
     host?.clearHistory();
     this.searchSeq++;
+    this.setSearching(false);
     this.input.value = '';
     this.setMessage(null);
     this.renderResults([]);
@@ -356,9 +374,16 @@ class KnowTheWayElement extends Base {
   }
 
   private async search(query: string): Promise<void> {
-    if (!host || query.trim() === '') return;
+    // one question at a time: a second Enter while the answer is on its way is ignored
+    if (!host || query.trim() === '' || this.searching) return;
     const seq = ++this.searchSeq;
-    const resolution = await host.search(query);
+    this.setSearching(true);
+    let resolution: Resolution;
+    try {
+      resolution = await host.search(query);
+    } finally {
+      if (seq === this.searchSeq) this.setSearching(false);
+    }
     if (seq !== this.searchSeq || !host) return;
     this.syncStartOver();
     this.runnerMessage = false;

@@ -55,6 +55,8 @@ export interface KnowTheWayApi {
   routeChanged(): void;
   /** Starts recording clicks on `[data-guide]` elements into a guide. Throws unless `allowRecord` is true. */
   record(): void;
+  /** Forgets the recent questions in every tab of the site. Call it when the user signs out. */
+  clearHistory(): void;
   destroy(): void;
 }
 
@@ -319,6 +321,12 @@ export const KnowTheWay: KnowTheWayApi = {
   record() {
     if (instance?.config.allowRecord !== true) throw new Error('Recording is disabled');
     startRecording(instance);
+  },
+
+  clearHistory() {
+    if (instance) instance.searchSeq++;
+    clearHistory();
+    emitWidgetEvent({ type: 'history' });
   },
 
   destroy() {

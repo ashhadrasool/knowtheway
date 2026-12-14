@@ -2,7 +2,8 @@ import type { Turn } from '../types';
 
 interface StoredHistory { turns: Turn[]; savedAt: number }
 
-const KEY = 'ktw:history';
+export const HISTORY_KEY = 'ktw:history';
+const KEY = HISTORY_KEY;
 const MAX_TURNS = 10;
 const MAX_QUESTION = 500;
 const MAX_AGE_MS = 30 * 60 * 1000;
@@ -32,7 +33,7 @@ function isStored(value: unknown): value is StoredHistory {
 
 export function clearHistory(): void {
   try {
-    sessionStorage.removeItem(KEY);
+    localStorage.removeItem(KEY);
   } catch {
     // storage unavailable
   }
@@ -41,7 +42,7 @@ export function clearHistory(): void {
 function save(turns: Turn[], now: number): void {
   try {
     const stored: StoredHistory = { turns: turns.slice(-MAX_TURNS), savedAt: now };
-    sessionStorage.setItem(KEY, JSON.stringify(stored));
+    localStorage.setItem(KEY, JSON.stringify(stored));
   } catch {
     // storage unavailable (private mode, quota): the history is best effort
   }
@@ -51,7 +52,7 @@ function save(turns: Turn[], now: number): void {
 export function loadHistory(now: number = Date.now()): Turn[] {
   let parsed: unknown;
   try {
-    const raw = sessionStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEY);
     if (raw === null) return [];
     parsed = JSON.parse(raw);
   } catch {

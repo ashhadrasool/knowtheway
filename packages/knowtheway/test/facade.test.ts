@@ -22,6 +22,7 @@ let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   document.body.innerHTML = '';
   sessionStorage.clear();
+  localStorage.clear();
   setPath('/');
   highlighter = fakeHighlighter();
   __setHighlighterForTests(highlighter);
@@ -369,7 +370,7 @@ describe('KnowTheWay under a base path', () => {
 });
 
 describe('KnowTheWay chat history', () => {
-  const stored = () => JSON.parse(sessionStorage.getItem('ktw:history') ?? '{"turns":[]}').turns as unknown[];
+  const stored = () => JSON.parse(localStorage.getItem('ktw:history') ?? '{"turns":[]}').turns as unknown[];
   const pick = async (label: string) => {
     const button = [...widget().querySelectorAll<HTMLButtonElement>('.ktw-results button')].find((b) => b.textContent === label);
     if (!button) throw new Error(`no result ${label}`);
@@ -422,7 +423,7 @@ describe('KnowTheWay chat history', () => {
   });
 
   it('records a finished outcome for a guide resumed after reload', async () => {
-    sessionStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'add a contact', shown: ['add-contact'], picked: 'add-contact' }], savedAt: Date.now() }));
+    localStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'add a contact', shown: ['add-contact'], picked: 'add-contact' }], savedAt: Date.now() }));
     sessionStorage.setItem('ktw:run', JSON.stringify({ guideId: 'add-contact', stepIndex: 0, savedAt: Date.now() }));
     setPath('/contacts');
     await KnowTheWay.init({ guides: CONTENT });
@@ -467,7 +468,7 @@ describe('KnowTheWay chat history', () => {
     await ask('zzz');
     await ask('yyy');
     expect(match.mock.calls[match.mock.calls.length - 1]?.[2].history).toEqual([]);
-    expect(sessionStorage.getItem('ktw:history')).toBeNull();
+    expect(localStorage.getItem('ktw:history')).toBeNull();
   });
 
   it('does not bring back a pending question after Start over', async () => {
@@ -483,10 +484,26 @@ describe('KnowTheWay chat history', () => {
     widget().querySelector<HTMLButtonElement>('.ktw-start-over')?.click();
     release(null);
     await flush();
-    expect(sessionStorage.getItem('ktw:history')).toBeNull();
+    expect(localStorage.getItem('ktw:history')).toBeNull();
   });
 
-  it('does not record a search that a newer one overtook', async () => {
+  it('forgets the history in every tab when the app calls clearHistory, such as on sign-out', async () => {
+    await KnowTheWay.init({ guides: CONTENT });
+    openPanel();
+    await ask('add a vendor');
+    expect(stored()).toHaveLength(1);
+    KnowTheWay.clearHistory();
+    expect(localStorage.getItem('ktw:history')).toBeNull();
+    expect(widget().querySelector<HTMLButtonElement>('.ktw-start-over')?.hidden).toBe(true);
+  });
+
+  it('clears the stored history even before init', () => {
+    localStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'q', shown: [] }], savedAt: Date.now() }));
+    KnowTheWay.clearHistory();
+    expect(localStorage.getItem('ktw:history')).toBeNull();
+  });
+
+  it('records only the first question when a second is entered before the answer', async () => {
     let releaseFirst: (id: string | null) => void = () => undefined;
     const match = vi
       .fn()
@@ -498,6 +515,7 @@ describe('KnowTheWay chat history', () => {
     await ask('zzz second');
     releaseFirst(null);
     await flush();
-    expect((stored() as { question: string }[]).map((t) => t.question)).toEqual(['zzz second']);
+    expect((stored() as { question: string }[]).map((t) => t.question)).toEqual(['zzz first']);
+    expect(match).toHaveBeenCalledTimes(1);
   });
 });

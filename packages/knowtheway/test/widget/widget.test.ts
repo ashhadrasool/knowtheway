@@ -29,6 +29,7 @@ async function init(extra: Partial<KnowTheWayConfig> = {}, guides: Content = CON
 beforeEach(() => {
   document.body.innerHTML = '<know-the-way></know-the-way>';
   sessionStorage.clear();
+  localStorage.clear();
   setPath('/');
   highlighter = fakeHighlighter();
   __setHighlighterForTests(highlighter);
@@ -426,7 +427,7 @@ describe('start over', () => {
   });
 
   it('shows on open when history is left from earlier in the tab', async () => {
-    sessionStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'q', shown: [] }], savedAt: Date.now() }));
+    localStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'q', shown: [] }], savedAt: Date.now() }));
     await init();
     openPanel();
     expect(startOver().hidden).toBe(false);
@@ -438,7 +439,7 @@ describe('start over', () => {
     await ask('add a vendor');
     sessionStorage.setItem('ktw:run', JSON.stringify({ guideId: 'add-vendor', stepIndex: 1, savedAt: Date.now() }));
     startOver().click();
-    expect(sessionStorage.getItem('ktw:history')).toBeNull();
+    expect(localStorage.getItem('ktw:history')).toBeNull();
     expect(sessionStorage.getItem('ktw:run')).not.toBeNull();
     expect(q<HTMLInputElement>('.ktw-input').value).toBe('');
     expect(resultLabels()).toEqual([]);
@@ -505,5 +506,78 @@ describe('covered steps', () => {
     await flush();
     expect(q('.ktw-panel').hidden).toBe(true);
     expect(widget().querySelector('.ktw-message-text')).toBeNull();
+  });
+});
+
+describe('a question in progress', () => {
+  const enter = () => q('.ktw-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+  function slowMatch() {
+    const answers: ((id: string | null) => void)[] = [];
+    const match = vi.fn(() => new Promise<string | null>((resolve) => answers.push(resolve)));
+    return { match, answer: (id: string | null) => answers.shift()?.(id) };
+  }
+
+  it('ignores Enter until the answer arrives, then takes questions again', async () => {
+    const { match, answer } = slowMatch();
+    await init({ match, matchTimeoutMs: 5000 });
+    openPanel();
+    q<HTMLInputElement>('.ktw-input').value = 'something unknown';
+    enter();
+    await flush();
+    enter();
+    enter();
+    await flush();
+    expect(match).toHaveBeenCalledTimes(1);
+    expect(q('.ktw-panel').getAttribute('aria-busy')).toBe('true');
+
+    answer('add-vendor');
+    await flush();
+    expect(q('.ktw-panel').getAttribute('aria-busy')).toBe('false');
+    expect(resultLabels()).toEqual(['Add a vendor']);
+
+    enter();
+    await flush();
+    expect(match).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes a new question right after Start over cancels the one in progress', async () => {
+    const { match } = slowMatch();
+    localStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'q', shown: [] }], savedAt: Date.now() }));
+    await init({ match, matchTimeoutMs: 5000 });
+    openPanel();
+    q<HTMLInputElement>('.ktw-input').value = 'something unknown';
+    enter();
+    await flush();
+    q<HTMLButtonElement>('.ktw-start-over').click();
+    expect(q('.ktw-panel').getAttribute('aria-busy')).toBe('false');
+    q<HTMLInputElement>('.ktw-input').value = 'add a vendor';
+    enter();
+    await flush();
+    expect(resultLabels()).toContain('Add a vendor');
+  });
+});
+
+describe('history shared between tabs', () => {
+  const startOver = () => q<HTMLButtonElement>('.ktw-start-over');
+  const stored = { turns: [{ question: 'q', shown: [] }], savedAt: Date.now() };
+
+  it('shows Start over when another tab adds a question', async () => {
+    await init();
+    openPanel();
+    expect(startOver().hidden).toBe(true);
+    localStorage.setItem('ktw:history', JSON.stringify(stored));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ktw:history' }));
+    expect(startOver().hidden).toBe(false);
+  });
+
+  it('hides Start over when another tab starts over', async () => {
+    localStorage.setItem('ktw:history', JSON.stringify(stored));
+    await init();
+    openPanel();
+    expect(startOver().hidden).toBe(false);
+    localStorage.removeItem('ktw:history');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ktw:history' }));
+    expect(startOver().hidden).toBe(true);
   });
 });
