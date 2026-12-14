@@ -125,6 +125,7 @@ class KnowTheWayElement extends Base {
   private shown: Candidate[] = [];
   private searchSeq = 0;
   private searching = false;
+  private syncedHost: WidgetHost | null = null;
   private why = false;
   /** Another popover opened (toggle events do not bubble, so this listens in the capture phase): move back on top. */
   private readonly onPageToggle = (e: Event): void => {
@@ -233,6 +234,12 @@ class KnowTheWayElement extends Base {
   /** Re-reads the host: enables or disables the button and refreshes UI strings. */
   sync(): void {
     const ready = host !== null;
+    // a new or removed instance: a question still on its way belongs to the old one
+    if (host !== this.syncedHost) {
+      this.syncedHost = host;
+      this.searchSeq++;
+      this.setSearching(false);
+    }
     this.launcher.disabled = !ready;
     this.launcher.setAttribute('aria-disabled', String(!ready));
     this.launcher.setAttribute('aria-label', this.s('ktw.button.label'));
@@ -255,7 +262,7 @@ class KnowTheWayElement extends Base {
 
   handle(event: WidgetEvent): void {
     if (event.type === 'history') {
-      this.syncStartOver();
+      this.resetSearch();
     } else if (event.type === 'step') {
       this.announce(this.format('ktw.step.announce', { n: event.index + 1, total: event.total, text: event.text }));
       if (this.runnerMessage) this.closePanel(false);
@@ -358,13 +365,18 @@ class KnowTheWayElement extends Base {
 
   private startOver(): void {
     host?.clearHistory();
+    this.resetSearch();
+    this.input.focus();
+  }
+
+  /** Drops the question in progress and clears the box, the message and the results. */
+  private resetSearch(): void {
     this.searchSeq++;
     this.setSearching(false);
     this.input.value = '';
     this.setMessage(null);
     this.renderResults([]);
     this.syncStartOver();
-    this.input.focus();
   }
 
   private clearRunnerMessage(): void {

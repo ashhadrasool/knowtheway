@@ -426,7 +426,7 @@ describe('start over', () => {
     expect(startOver().textContent).toBe('Start over');
   });
 
-  it('shows on open when history is left from earlier in the tab', async () => {
+  it('shows on open when history is left from earlier, in any tab', async () => {
     localStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'q', shown: [] }], savedAt: Date.now() }));
     await init();
     openPanel();
@@ -539,6 +539,44 @@ describe('a question in progress', () => {
     enter();
     await flush();
     expect(match).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops a question in progress when the app starts again, and takes new ones at once', async () => {
+    const first = slowMatch();
+    await init({ match: first.match, matchTimeoutMs: 5000 });
+    openPanel();
+    q<HTMLInputElement>('.ktw-input').value = 'something unknown';
+    enter();
+    await flush();
+    KnowTheWay.destroy();
+    const second = slowMatch();
+    await init({ match: second.match, matchTimeoutMs: 5000 });
+    expect(q('.ktw-panel').getAttribute('aria-busy')).toBe('false');
+    openPanel();
+    q<HTMLInputElement>('.ktw-input').value = 'something else';
+    enter();
+    await flush();
+    expect(second.match).toHaveBeenCalledTimes(1);
+    first.answer('add-vendor');
+    await flush();
+    expect(resultLabels()).toEqual([]);
+  });
+
+  it('clears the panel and drops the question in progress when the app clears the history', async () => {
+    const { match, answer } = slowMatch();
+    await init({ match, matchTimeoutMs: 5000 });
+    openPanel();
+    await ask('add a vendor');
+    q<HTMLInputElement>('.ktw-input').value = 'something unknown';
+    enter();
+    await flush();
+    KnowTheWay.clearHistory();
+    expect(q<HTMLInputElement>('.ktw-input').value).toBe('');
+    expect(resultLabels()).toEqual([]);
+    expect(q('.ktw-panel').getAttribute('aria-busy')).toBe('false');
+    answer('add-vendor');
+    await flush();
+    expect(resultLabels()).toEqual([]);
   });
 
   it('takes a new question right after Start over cancels the one in progress', async () => {

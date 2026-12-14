@@ -261,6 +261,9 @@ export const KnowTheWay: KnowTheWayApi = {
         }),
       };
       instance = inst;
+      // history lives in localStorage: drop what has expired, or everything when history is off
+      if (config.history === false) clearHistory();
+      else loadHistory();
 
       const loaded = await loadRaw(config.guides);
       if (run !== generation) return { errors };
@@ -332,6 +335,8 @@ export const KnowTheWay: KnowTheWayApi = {
   destroy() {
     generation++;
     const inst = instance;
+    // a question still on its way belongs to the old session: never store it
+    if (inst) inst.searchSeq++;
     instance = null;
     setWidgetHost(null);
     removeGlobalStyles();

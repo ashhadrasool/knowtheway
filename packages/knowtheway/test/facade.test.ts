@@ -497,6 +497,46 @@ describe('KnowTheWay chat history', () => {
     expect(widget().querySelector<HTMLButtonElement>('.ktw-start-over')?.hidden).toBe(true);
   });
 
+  it('does not store a question that was in progress when the app signed out', async () => {
+    let release: (id: string | null) => void = () => undefined;
+    const match = vi.fn(() => new Promise<string | null>((resolve) => (release = resolve)));
+    await KnowTheWay.init({ guides: CONTENT, match });
+    openPanel();
+    await ask('zzz private question');
+    KnowTheWay.destroy();
+    KnowTheWay.clearHistory();
+    release(null);
+    await flush();
+    expect(localStorage.getItem('ktw:history')).toBeNull();
+  });
+
+  it('stores only the newer question when Start over came between two', async () => {
+    const releases: ((id: string | null) => void)[] = [];
+    const match = vi.fn(() => new Promise<string | null>((resolve) => releases.push(resolve)));
+    await KnowTheWay.init({ guides: CONTENT, match });
+    openPanel();
+    await ask('zzz first');
+    widget().querySelector<HTMLButtonElement>('.ktw-start-over')?.click();
+    await ask('zzz second');
+    releases[1]?.(null);
+    await flush();
+    releases[0]?.(null);
+    await flush();
+    expect((stored() as { question: string }[]).map((t) => t.question)).toEqual(['zzz second']);
+  });
+
+  it('deletes expired history when it starts', async () => {
+    localStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'old', shown: [] }], savedAt: Date.now() - 31 * 60 * 1000 }));
+    await KnowTheWay.init({ guides: CONTENT });
+    expect(localStorage.getItem('ktw:history')).toBeNull();
+  });
+
+  it('deletes stored history when it starts with history: false', async () => {
+    localStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'q', shown: [] }], savedAt: Date.now() }));
+    await KnowTheWay.init({ guides: CONTENT, history: false });
+    expect(localStorage.getItem('ktw:history')).toBeNull();
+  });
+
   it('clears the stored history even before init', () => {
     localStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'q', shown: [] }], savedAt: Date.now() }));
     KnowTheWay.clearHistory();

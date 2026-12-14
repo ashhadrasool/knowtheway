@@ -277,12 +277,12 @@ Pick the single best id from this list for the user's question, or reply null. R
 
 So that follow-ups such as "and how do I delete it?" work, the widget remembers recent questions and passes them to `match` as `context.history`, oldest first. Each entry is `{ question, shown, picked?, outcome? }`: the question, the ids the widget showed, the id the user opened, and for a guide whether it ran to the end (`finished`) or was closed early (`stopped`).
 
-- It lives in the browser's `localStorage`, shared by every tab of your site, so a question asked in one tab is context for a follow-up in another. It keeps the last 10 questions, each cut to 500 characters, and forgets them 30 minutes after the last change. Nothing is stored on a server by the widget.
+- It lives in the browser's `localStorage`, shared by every tab of your site, so a question asked in one tab is context for a follow-up in another. It keeps the last 10 questions, each cut to 500 characters. History older than 30 minutes since its last change is ignored, and deleted the next time a page with the widget loads or reads it; with `history: false` any stored history is deleted when the widget starts. Nothing is stored on a server by the widget.
 - Because it outlives the tab, call `KnowTheWay.clearHistory()` when the user signs out, so the next person on the same browser does not see their questions.
 - It is sent to your `match` function with each question, so your backend sees the user's recent questions. Treat it like the question itself.
 - Once there is history, a question goes to `match` first, even when keyword search alone would be confident, because a follow-up needs the earlier questions to make sense. If `match` returns nothing usable, the keyword results show as usual.
 - A **Start over** button in the panel clears it in every tab. A paused guide is kept.
-- The widget answers one question at a time: pressing Enter again while an answer is on its way does nothing, and the panel is marked `aria-busy` until it arrives. Start over cancels the question in progress.
+- The widget answers one question at a time: pressing Enter again while an answer is on its way does nothing, and the panel is marked `aria-busy` until it arrives. Start over cancels the question in progress in that tab.
 - Pass `history: false` to turn it off: nothing is stored and `context.history` is always empty.
 
 A backend for a chat model can use it like this:
