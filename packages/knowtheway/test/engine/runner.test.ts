@@ -797,6 +797,7 @@ describe('GuideRunner with optional steps', () => {
     addTarget('list-tab');
     addTarget('row-menu');
     await t.runner.start(removeTag);
+    expect(t.lastSpec().showBack).toBe(false);
     const shown = t.shows.length;
     await t.runner.back();
     expect(t.runner.active).toEqual({ guideId: 'remove-tag', index: 1 });

@@ -61,8 +61,7 @@ export class GuideRunner {
   async back(): Promise<void> {
     const guide = this.guide;
     if (!guide) return;
-    let index = this.index - 1;
-    while (index >= 0 && this.canSkip(guide, index)) index--;
+    const index = this.backIndex(guide, this.index);
     if (index >= 0) await this.go(index);
   }
 
@@ -194,6 +193,13 @@ export class GuideRunner {
     return guide.steps[index]?.optional === true && next !== undefined && findVisibleTarget(next.target) !== null;
   }
 
+  /** The step Back goes to: the nearest earlier one that would not be skipped, or -1. */
+  private backIndex(guide: Guide, index: number): number {
+    let back = index - 1;
+    while (back >= 0 && this.canSkip(guide, back)) back--;
+    return back;
+  }
+
   /** The step's control, or 'skip' for an optional step whose next control becomes usable first. */
   private async waitForStep(guide: Guide, index: number): Promise<HTMLElement | 'skip' | null> {
     const step = guide.steps[index] as Step;
@@ -241,7 +247,7 @@ export class GuideRunner {
         index,
         total: guide.steps.length,
         showNext: false,
-        showBack: index > 0,
+        showBack: this.backIndex(guide, index) >= 0,
         labels: this.popoverLabels(index, guide.steps.length),
         onNext: () => undefined,
         onBack: () => {
@@ -277,7 +283,7 @@ export class GuideRunner {
       index,
       total: guide.steps.length,
       showNext: step.advanceOn === 'next',
-      showBack: index > 0,
+      showBack: this.backIndex(guide, index) >= 0,
       labels: this.popoverLabels(index, guide.steps.length),
       onNext: ifCurrent(() => void this.next()),
       onBack: ifCurrent(() => void this.back()),

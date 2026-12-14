@@ -193,7 +193,7 @@ A step without `path` stays on the current page. A guide whose first step has a 
 
 `testSkipClick: true` marks a step the test helper must never click (Save, Delete, Send).
 
-`optional: true` marks a step the user may already be past, such as "Click the List tab" when the list may already be open. When the guide reaches it, KnowTheWay skips it if the next step's control is already usable. While it is shown, the guide moves on as soon as the next control becomes usable, however the user got there. Back passes over it the same way. A last step is never skipped, and a control covered by an open layer does not count as usable.
+`optional: true` marks a step the user may already be past, such as "Click the List tab" when the list may already be open. When the guide reaches it, KnowTheWay skips it if the next step's control is already usable. While it is shown, the guide moves on as soon as the next control becomes usable, however the user got there. Back passes over it the same way, and is hidden when there is no earlier step to go back to. A last step is never skipped, and a control covered by an open layer does not count as usable.
 
 Guide, reason and title text is plain text, never HTML. Markup is shown literally.
 
