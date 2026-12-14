@@ -25,6 +25,7 @@ function newRecorder(): Recorder {
 beforeEach(() => {
   document.body.innerHTML = '';
   sessionStorage.clear();
+  localStorage.clear();
   setPath('/');
   __setHighlighterForTests(fakeHighlighter());
   warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

@@ -73,6 +73,7 @@ describe('GuideRunner', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     sessionStorage.clear();
+    localStorage.clear();
   });
 
   afterEach(() => {
@@ -526,6 +527,7 @@ describe('GuideRunner with a covering layer', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     sessionStorage.clear();
+    localStorage.clear();
   });
 
   it('highlights the close control with "Close this first" and no Next', async () => {

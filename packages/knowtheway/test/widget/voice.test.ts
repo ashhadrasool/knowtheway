@@ -24,6 +24,7 @@ beforeEach(() => {
   document.body.innerHTML = '<know-the-way></know-the-way>';
   document.documentElement.lang = '';
   sessionStorage.clear();
+  localStorage.clear();
   setPath('/');
   __setHighlighterForTests(fakeHighlighter());
 });

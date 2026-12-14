@@ -5,8 +5,17 @@ const KEY = 'ktw:history';
 const MIN = 60 * 1000;
 
 describe('history store', () => {
-  beforeEach(() => sessionStorage.clear());
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
   afterEach(() => vi.restoreAllMocks());
+
+  it('keeps the history where every tab of the site can read it', () => {
+    appendTurn('q', ['g'], 1000);
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '{}').turns).toEqual([{ question: 'q', shown: ['g'] }]);
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
 
   it('returns an empty history when nothing is stored', () => {
     expect(loadHistory()).toEqual([]);
@@ -29,7 +38,7 @@ describe('history store', () => {
     appendTurn('q', [], 0);
     expect(loadHistory(30 * MIN)).toHaveLength(1);
     expect(loadHistory(30 * MIN + 1)).toEqual([]);
-    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(localStorage.getItem(KEY)).toBeNull();
   });
 
   it('allows the same 30 minutes when the clock moved backwards', () => {
@@ -39,14 +48,14 @@ describe('history store', () => {
   });
 
   it('drops malformed data and removes the key', () => {
-    sessionStorage.setItem(KEY, '{"turns":[{"question":1}],"savedAt":0}');
+    localStorage.setItem(KEY, '{"turns":[{"question":1}],"savedAt":0}');
     expect(loadHistory(0)).toEqual([]);
-    expect(sessionStorage.getItem(KEY)).toBeNull();
-    sessionStorage.setItem(KEY, '{"turns":[{"question":"q","shown":[],"outcome":"maybe"}],"savedAt":0}');
+    expect(localStorage.getItem(KEY)).toBeNull();
+    localStorage.setItem(KEY, '{"turns":[{"question":"q","shown":[],"outcome":"maybe"}],"savedAt":0}');
     expect(loadHistory(0)).toEqual([]);
-    sessionStorage.setItem(KEY, 'not json');
+    localStorage.setItem(KEY, 'not json');
     expect(loadHistory(0)).toEqual([]);
-    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(localStorage.getItem(KEY)).toBeNull();
   });
 
   it('marks a pick on the latest turn that showed it', () => {

@@ -224,3 +224,20 @@ test('keeps the guide running when the Escape that closes a layer is pressed whi
   await expect(page.locator(guide('contact-save-btn'))).toHaveClass(HIGHLIGHT);
   await expect(page.locator('.driver-popover')).toHaveCount(1);
 });
+
+test('answers a follow-up in another tab from a question asked in the first', async ({ context, page }) => {
+  await openApp(page);
+  await ask(page, 'supplier');
+  await result(page, 'Add a vendor').click();
+  await expect(page.locator(guide('vendor-add-btn'))).toHaveClass(HIGHLIGHT);
+  await page.keyboard.press('Escape');
+
+  const second = await context.newPage();
+  await openApp(second);
+  await ask(second, 'show me that again');
+  await expect(second.locator('.ktw-results button')).toHaveText(['Add a vendor']);
+
+  await second.locator('.ktw-start-over').click();
+  await page.locator('.ktw-launcher').click();
+  await expect(page.locator('.ktw-start-over')).toBeHidden();
+});
