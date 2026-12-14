@@ -1,6 +1,6 @@
 {
   "name": "knowtheway",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Framework-agnostic in-app guide widget",
   "license": "MIT",
   "type": "module",
