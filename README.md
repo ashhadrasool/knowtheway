@@ -228,7 +228,7 @@ Keep `<know-the-way>` outside anything that becomes `inert` or `aria-hidden` whi
 When a step's control is covered, the guide waits for the user to close the overlay instead of highlighting something behind it:
 
 - Mark the overlay's close button with `data-guide-dismiss`. The step then highlights that button with "Close this first". When several are reachable, the last one in the page wins, which is usually the topmost overlay. Put it only on close controls of overlays, not on toasts or banners.
-- With no `data-guide-dismiss` button, the widget shows "Close what's open on top first" with an Exit button.
+- With no `data-guide-dismiss` button, the widget shows "Close what's open on top first" with an Exit button. Screen readers hear it, but focus stays where it is, so the overlay's own keys and focus trap keep working. Exit gets focus only when nothing on the page has it.
 - When the overlay closes, the step continues on its own. Escape does not exit the guide while it waits, so it can close the overlay.
 
 ```html
