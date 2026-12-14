@@ -3,6 +3,7 @@ import type { Guide, Step } from '../types';
 import { uiText, type UiText } from '../widget/strings';
 import type { Highlighter, PopoverSpec } from './highlighter';
 import { clearRun, saveRun } from './run-store';
+import { observeLayers } from './layer-observer';
 import { findBlockedTarget, findDismiss, findVisibleTarget, isReachable, waitForReachable, waitForTarget } from './wait-for';
 
 export type RunnerEvent =
@@ -218,16 +219,15 @@ export class GuideRunner {
       });
       this.deps.onEvent({ type: 'blocked', guideId: guide.id, index, dismiss: true });
     };
-    const observer = new MutationObserver(point);
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    const stopWatching = observeLayers(point);
     const wait = waitForReachable(step.target);
     this.cleanups.push(() => {
-      observer.disconnect();
+      stopWatching();
       wait.cancel();
     });
     point();
     const outcome = await Promise.race([wait.promise, gone]);
-    observer.disconnect();
+    stopWatching();
     wait.cancel();
     if (run !== this.generation) return null;
     this.blocked = false;

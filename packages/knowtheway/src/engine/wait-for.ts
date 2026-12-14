@@ -1,3 +1,5 @@
+import { observeLayers } from './layer-observer';
+
 function escapeId(id: string): string {
   if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return CSS.escape(id);
   return id.replace(/["\\]/g, '\\$&');
@@ -126,26 +128,25 @@ export function waitForTarget(
 
 /** Resolves once the target is reachable; no timeout. After `cancel()` it never resolves. */
 export function waitForReachable(id: string, root: ParentNode = document): { promise: Promise<HTMLElement>; cancel(): void } {
-  let observer: MutationObserver | undefined;
+  let stop: (() => void) | undefined;
   let cancelled = false;
   const promise = new Promise<HTMLElement>((resolve) => {
     const check = (): boolean => {
       if (cancelled) return true;
       const found = findVisibleTarget(id, root);
       if (!found) return false;
-      observer?.disconnect();
+      stop?.();
       resolve(found);
       return true;
     };
     if (check()) return;
-    observer = new MutationObserver(() => void check());
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    stop = observeLayers(() => void check());
   });
   return {
     promise,
     cancel: () => {
       cancelled = true;
-      observer?.disconnect();
+      stop?.();
     },
   };
 }

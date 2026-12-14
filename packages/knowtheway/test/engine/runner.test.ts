@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Highlighter, PopoverSpec } from '../../src/engine/highlighter';
 import { loadResumableRun } from '../../src/engine/run-store';
+import { LAYER_CHECK_MS } from '../../src/engine/layer-observer';
 import { GuideRunner, type RunnerEvent } from '../../src/engine/runner';
 import type { Guide } from '../../src/types';
 
@@ -575,6 +576,24 @@ describe('GuideRunner with a covering layer', () => {
     page.removeAttribute('inert');
     page.appendChild(target);
     await wait(20);
+    expect(shows[shows.length - 1]?.el).toBe(target);
+    expect(events[events.length - 1]).toEqual({ type: 'step', guideId: 'single', index: 0 });
+  });
+
+  it('shows the step when the layer closes in the middle of constant page changes', async () => {
+    const { page, target } = coveredPage();
+    const { panel } = overlay();
+    const ticker = document.createElement('div');
+    document.body.appendChild(ticker);
+    const { runner, events, shows } = setup();
+    await runner.start(single);
+    let n = 0;
+    const animation = setInterval(() => (ticker.style.width = `${n++}px`), 5);
+    await wait(30);
+    panel.remove();
+    page.removeAttribute('inert');
+    await wait(LAYER_CHECK_MS + 30);
+    clearInterval(animation);
     expect(shows[shows.length - 1]?.el).toBe(target);
     expect(events[events.length - 1]).toEqual({ type: 'step', guideId: 'single', index: 0 });
   });
