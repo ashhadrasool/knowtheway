@@ -161,7 +161,10 @@ function createHost(inst: Instance): WidgetHost {
       return resolution;
     },
     hasHistory: () => config.history !== false && loadHistory().length > 0,
-    clearHistory: () => clearHistory(),
+    clearHistory: () => {
+      inst.searchSeq++;
+      clearHistory();
+    },
     current: (list) => {
       const fresh = toCandidates(inst.content);
       return list.flatMap((c: Candidate) => fresh.find((f) => f.id === c.id && f.kind === c.kind) ?? []);

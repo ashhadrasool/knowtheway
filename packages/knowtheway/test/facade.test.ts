@@ -442,6 +442,22 @@ describe('KnowTheWay chat history', () => {
     expect(sessionStorage.getItem('ktw:history')).toBeNull();
   });
 
+  it('does not bring back a pending question after Start over', async () => {
+    let release: (id: string | null) => void = () => undefined;
+    const match = vi
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockImplementationOnce(() => new Promise<string | null>((resolve) => (release = resolve)));
+    await KnowTheWay.init({ guides: CONTENT, match });
+    openPanel();
+    await ask('zzz first');
+    await ask('zzz pending');
+    widget().querySelector<HTMLButtonElement>('.ktw-start-over')?.click();
+    release(null);
+    await flush();
+    expect(sessionStorage.getItem('ktw:history')).toBeNull();
+  });
+
   it('does not record a search that a newer one overtook', async () => {
     let releaseFirst: (id: string | null) => void = () => undefined;
     const match = vi
