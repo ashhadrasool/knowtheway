@@ -1,5 +1,11 @@
 # knowtheway
 
+## 0.6.0
+
+### Minor Changes
+
+- a81800e: Chat history is now shared by every tab of the site (localStorage, still forgotten after 30 minutes), and KnowTheWay.clearHistory() forgets it, for example on sign-out. Enter is ignored while a question is being answered, and the panel is marked aria-busy.
+
 ## 0.5.0
 
 ### Minor Changes
