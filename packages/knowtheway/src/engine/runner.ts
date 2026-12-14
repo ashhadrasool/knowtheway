@@ -3,7 +3,7 @@ import type { Guide, Step } from '../types';
 import { uiText, type UiText } from '../widget/strings';
 import type { Highlighter, PopoverSpec } from './highlighter';
 import { clearRun, saveRun } from './run-store';
-import { findDismiss, findVisibleTarget, isReachable, waitForReachable, waitForTarget } from './wait-for';
+import { findBlockedTarget, findDismiss, findVisibleTarget, isReachable, waitForReachable, waitForTarget } from './wait-for';
 
 export type RunnerEvent =
   | { type: 'step'; guideId: string; index: number }
@@ -36,6 +36,8 @@ export class GuideRunner {
   private inFlight = 0;
   // true while the step's control is covered by an open layer
   private blocked = false;
+  // blocked state when the current Escape began: the layer's own handler may close it before ours runs
+  private escapeWhileBlocked = false;
 
   constructor(private readonly deps: RunnerDeps) {}
 
@@ -46,6 +48,7 @@ export class GuideRunner {
   async start(guide: Guide, fromIndex = 0): Promise<void> {
     if (this.guide) this.exit();
     this.guide = guide;
+    window.addEventListener('keydown', this.onKeydownCapture, true);
     document.addEventListener('keydown', this.onKeydown);
     await this.go(fromIndex);
   }
@@ -96,10 +99,14 @@ export class GuideRunner {
     this.deps.onEvent({ type: 'paused', guideId: guide.id, index: this.index });
   }
 
+  private readonly onKeydownCapture = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape') this.escapeWhileBlocked = this.blocked;
+  };
+
   private readonly onKeydown = (e: KeyboardEvent): void => {
     // Escape while an IME is composing cancels the composition, not the guide
     // while blocked, Escape belongs to the open layer: it is how many overlays close
-    if (e.key === 'Escape' && !e.isComposing && !this.blocked) this.exit();
+    if (e.key === 'Escape' && !e.isComposing && !this.blocked && !this.escapeWhileBlocked) this.exit();
   };
 
   /** Starts a new transition: invalidates pending work and removes step listeners. */
@@ -113,6 +120,7 @@ export class GuideRunner {
   private stop(): void {
     this.begin();
     this.guide = null;
+    window.removeEventListener('keydown', this.onKeydownCapture, true);
     document.removeEventListener('keydown', this.onKeydown);
     this.deps.highlighter.hide();
     clearRun();
@@ -155,8 +163,11 @@ export class GuideRunner {
 
     if (!isReachable(el)) {
       // waits without a timeout, so it runs in the background: start() and next() resolve once the user is guided
-      void this.clearBlocker(guide, index, run).then((reachable) => {
-        if (reachable && run === this.generation) this.show(guide, index, run, reachable);
+      void this.clearBlocker(guide, index, run).then((outcome) => {
+        if (run !== this.generation) return;
+        // the control left the page while blocked: wait for it again, with the timeout, as for any step
+        if (outcome === 'gone') void this.go(index);
+        else if (outcome) this.show(guide, index, run, outcome);
       });
       return;
     }
@@ -165,14 +176,23 @@ export class GuideRunner {
 
   /**
    * Guides the user to close the layer covering the step's control: highlights the topmost close control,
-   * or reports that something is on top. Resolves with the control once reachable; never closes anything itself.
+   * or reports that something is on top. Resolves with the control once reachable, or 'gone' when it leaves the page;
+   * never closes anything itself.
    */
-  private async clearBlocker(guide: Guide, index: number, run: number): Promise<HTMLElement | null> {
+  private async clearBlocker(guide: Guide, index: number, run: number): Promise<HTMLElement | 'gone' | null> {
     const step = guide.steps[index] as Step;
     this.blocked = true;
     let shown: HTMLElement | null | undefined;
+    let onGone: (() => void) | undefined;
+    const gone = new Promise<'gone'>((resolve) => {
+      onGone = () => resolve('gone');
+    });
     const point = (): void => {
       if (run !== this.generation) return;
+      if (!findBlockedTarget(step.target) && !findVisibleTarget(step.target)) {
+        onGone?.();
+        return;
+      }
       const dismiss = findDismiss();
       if (dismiss === shown) return;
       shown = dismiss;
@@ -206,11 +226,12 @@ export class GuideRunner {
       wait.cancel();
     });
     point();
-    const el = await wait.promise;
+    const outcome = await Promise.race([wait.promise, gone]);
     observer.disconnect();
+    wait.cancel();
     if (run !== this.generation) return null;
     this.blocked = false;
-    return el;
+    return outcome;
   }
 
   private show(guide: Guide, index: number, run: number, el: HTMLElement): void {

@@ -222,9 +222,11 @@ On a disabled control, set `data-guide-disabled-reason="<reasonId>"` and remove 
 
 A step only highlights a control the user can actually reach. A control does not count when it is hidden, inside an element with the `inert` attribute, under a top-level element with `aria-hidden="true"`, or outside an open modal `<dialog>`. Most dialog and drawer libraries already set one of these on the page behind them (Angular Material sets `inert` on the drawer content while a drawer is open). If yours does not, set `inert` on the page content yourself while the overlay is open.
 
+Keep `<know-the-way>` outside anything that becomes `inert` or `aria-hidden` while an overlay is open. Otherwise its Exit button cannot be clicked and screen readers do not hear its messages. A direct child of `<body>` is safest. A control that is `inert` for another reason (an inactive tab panel or carousel slide) also counts as covered, so a step pointing at it waits until it becomes active.
+
 When a step's control is covered, the guide waits for the user to close the overlay instead of highlighting something behind it:
 
-- Mark the overlay's close button with `data-guide-dismiss`. The step then highlights that button with "Close this first". When several are reachable, the last one in the page wins, which is usually the topmost overlay.
+- Mark the overlay's close button with `data-guide-dismiss`. The step then highlights that button with "Close this first". When several are reachable, the last one in the page wins, which is usually the topmost overlay. Put it only on close controls of overlays, not on toasts or banners.
 - With no `data-guide-dismiss` button, the widget shows "Close what's open on top first" with an Exit button.
 - When the overlay closes, the step continues on its own. Escape does not exit the guide while it waits, so it can close the overlay.
 

@@ -551,6 +551,32 @@ describe('GuideRunner with a covering layer', () => {
     expect(events[events.length - 1]).toEqual({ type: 'step', guideId: 'single', index: 0 });
   });
 
+  it('reports the step as missing when its control goes away while blocked, without a route change', async () => {
+    const { target } = coveredPage();
+    const { panel } = overlay();
+    const { runner, events } = setup();
+    await runner.start(single);
+    panel.remove();
+    target.remove();
+    await wait(120);
+    expect(events[events.length - 1]).toEqual({ type: 'missing', guideId: 'single', index: 0 });
+  });
+
+  it('shows the step when its control comes back after going away while blocked', async () => {
+    const { page, target } = coveredPage();
+    const { panel } = overlay();
+    const { runner, events, shows } = setup('/', 200);
+    await runner.start(single);
+    target.remove();
+    await flush();
+    panel.remove();
+    page.removeAttribute('inert');
+    page.appendChild(target);
+    await wait(20);
+    expect(shows[shows.length - 1]?.el).toBe(target);
+    expect(events[events.length - 1]).toEqual({ type: 'step', guideId: 'single', index: 0 });
+  });
+
   it('reports blocked without a dismiss control and hides the highlight', async () => {
     coveredPage();
     const { runner, events, highlighter } = setup();
