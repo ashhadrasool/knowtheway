@@ -460,3 +460,50 @@ describe('start over', () => {
     expect(startOver().textContent).toBe('Neu beginnen');
   });
 });
+
+describe('covered steps', () => {
+  function covered(): HTMLElement {
+    const page = document.createElement('div');
+    page.setAttribute('inert', '');
+    page.appendChild(addTarget('vendor-add-btn'));
+    document.body.appendChild(page);
+    return page;
+  }
+
+  it('says to close what is on top, with Exit, when there is no close control', async () => {
+    setPath('/vendors');
+    covered();
+    await init();
+    await KnowTheWay.start('add-vendor');
+    await flush();
+    expect(q('.ktw-panel').hidden).toBe(false);
+    expect(message()).toBe("Close what's open on top first");
+    expect(buttonsByText('Exit')).toHaveLength(1);
+    expect(buttonsByText('Retry')).toHaveLength(0);
+  });
+
+  it('only announces "Close this first" when a close control is highlighted', async () => {
+    setPath('/vendors');
+    covered();
+    const close = addTarget('panel-close');
+    close.setAttribute('data-guide-dismiss', '');
+    await init();
+    await KnowTheWay.start('add-vendor');
+    await flush();
+    expect(highlighter.shows[highlighter.shows.length - 1]?.el).toBe(close);
+    expect(q('.ktw-panel').hidden).toBe(true);
+    expect(q('.ktw-live').textContent).toBe('Close this first');
+  });
+
+  it('clears the message once the step shows', async () => {
+    setPath('/vendors');
+    const page = covered();
+    await init();
+    await KnowTheWay.start('add-vendor');
+    await flush();
+    page.removeAttribute('inert');
+    await flush();
+    expect(q('.ktw-panel').hidden).toBe(true);
+    expect(widget().querySelector('.ktw-message-text')).toBeNull();
+  });
+});

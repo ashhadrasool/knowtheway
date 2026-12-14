@@ -4,6 +4,7 @@ import { validateContent } from './content/validate';
 import { attachReasonTooltips, reasonFor } from './disabled/reasons';
 import { createDriverHighlighter } from './engine/highlighter';
 import { loadResumableRun } from './engine/run-store';
+import { reachableGuideIds } from './engine/wait-for';
 import { appendTurn, clearHistory, loadHistory, markOutcome, markPicked } from './search/history-store';
 import { GuideRunner, type RunnerEvent } from './engine/runner';
 import { Recorder } from './recorder/recorder';
@@ -75,6 +76,7 @@ interface Instance {
 }
 
 const LOG_PREFIX = '[knowtheway]';
+const MAX_VISIBLE_IDS = 50;
 const EMPTY: Content = { pages: [], guides: [], reasons: [] };
 
 let instance: Instance | null = null;
@@ -126,6 +128,8 @@ function onRunnerEvent(inst: Instance, event: RunnerEvent): void {
     if (guide && step) emitWidgetEvent({ type: 'step', index: event.index, total: guide.steps.length, text: step.text });
   } else if (event.type === 'missing' || event.type === 'paused') {
     emitWidgetEvent({ type: event.type });
+  } else if (event.type === 'blocked') {
+    emitWidgetEvent({ type: 'blocked', dismiss: event.dismiss });
   } else {
     if (inst.config.history !== false) markOutcome(event.guideId, event.type === 'done' ? 'finished' : 'stopped');
     if (inst.running?.id === event.guideId) inst.running = null;
@@ -148,7 +152,11 @@ function createHost(inst: Instance): WidgetHost {
       const seq = ++inst.searchSeq;
       const remember = config.history !== false;
       const active = runner.active;
-      const context: MatchContext = { history: remember ? loadHistory() : [], path: inst.getPath() };
+      const context: MatchContext = {
+        history: remember ? loadHistory() : [],
+        path: inst.getPath(),
+        visible: reachableGuideIds(MAX_VISIBLE_IDS),
+      };
       if (active) context.activeGuide = { id: active.guideId, step: active.index };
       const resolution = await resolveQuestion(query, toCandidates(inst.content), {
         match: config.match,

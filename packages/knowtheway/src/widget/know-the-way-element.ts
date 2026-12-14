@@ -38,6 +38,7 @@ export type WidgetEvent =
   | { type: 'step'; index: number; total: number; text: string }
   | { type: 'missing' }
   | { type: 'paused' }
+  | { type: 'blocked'; dismiss: boolean }
   | { type: 'ended' }
   | { type: 'refresh' };
 
@@ -261,6 +262,21 @@ class KnowTheWayElement extends Base {
       this.stopWhy();
       this.renderResults([]);
       this.setMessage(text, [proceed, [this.s('ktw.step.exit'), () => host?.exit()]]);
+      this.runnerMessage = true;
+      this.announce(text);
+      this.openPanel(false);
+      this.message.querySelector('button')?.focus();
+    } else if (event.type === 'blocked') {
+      if (event.dismiss) {
+        if (this.runnerMessage) this.closePanel(false);
+        this.clearRunnerMessage();
+        this.announce(this.s('ktw.step.dismiss'));
+        return;
+      }
+      const text = this.s('ktw.step.blocked');
+      this.stopWhy();
+      this.renderResults([]);
+      this.setMessage(text, [[this.s('ktw.step.exit'), () => host?.exit()]]);
       this.runnerMessage = true;
       this.announce(text);
       this.openPanel(false);

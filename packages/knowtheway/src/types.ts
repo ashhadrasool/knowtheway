@@ -21,6 +21,8 @@ export interface MatchContext {
   history: Turn[];
   /** Current app path, base path removed. */
   path: string;
+  /** `data-guide` ids the user can reach right now (not covered by an open layer), in page order, at most 50. */
+  visible: string[];
   /** The guide running now; `step` is 0-based. */
   activeGuide?: { id: string; step: number };
 }

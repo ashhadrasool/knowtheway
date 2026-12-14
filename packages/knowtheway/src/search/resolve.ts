@@ -48,7 +48,7 @@ export async function resolveQuestion(query: string, candidates: Candidate[], op
   const top = ranked[0];
   const keywordCandidates = ranked.map((r) => r.candidate);
   const confident = top !== undefined && top.score >= opts.threshold;
-  const context = opts.context ?? { history: [], path: '' };
+  const context = opts.context ?? { history: [], path: '', visible: [] };
   const followUp = opts.match !== undefined && context.history.length > 0;
 
   if (confident && !followUp) {

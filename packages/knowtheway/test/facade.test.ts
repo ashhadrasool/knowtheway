@@ -398,6 +398,20 @@ describe('KnowTheWay chat history', () => {
     expect(context.path).toBe('/contacts');
   });
 
+  it('tells match which labeled controls the user can reach', async () => {
+    const match = vi.fn().mockResolvedValue(null);
+    const covered = document.createElement('div');
+    covered.setAttribute('inert', '');
+    covered.appendChild(addTarget('behind-drawer'));
+    document.body.appendChild(covered);
+    await KnowTheWay.init({ guides: CONTENT, match });
+    openPanel();
+    await ask('zzz');
+    const visible = match.mock.calls[0]?.[2].visible as string[];
+    expect(visible).toEqual(expect.arrayContaining(['contact-add-btn', 'vendor-add-btn']));
+    expect(visible).not.toContain('behind-drawer');
+  });
+
   it('records a stopped outcome when the guide is exited', async () => {
     await KnowTheWay.init({ guides: CONTENT });
     openPanel();
