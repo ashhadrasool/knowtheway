@@ -162,3 +162,20 @@ test('turns a spoken question into a search', async ({ page }) => {
   await expect(result(page, 'Add a vendor')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Speak your question' })).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('answers a follow-up from the previous question', async ({ page }) => {
+  await openApp(page);
+  await ask(page, 'supplier');
+  await result(page, 'Add a vendor').click();
+  await expect(page.locator(guide('vendor-add-btn'))).toHaveClass(HIGHLIGHT);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.driver-popover')).toHaveCount(0);
+
+  await ask(page, 'show me that again');
+  await expect(page.locator('.ktw-results button')).toHaveText(['Add a vendor']);
+  await expect(page.locator('.ktw-start-over')).toBeVisible();
+
+  await page.locator('.ktw-start-over').click();
+  await expect(page.locator('.ktw-start-over')).toBeHidden();
+  await expect(page.locator('.ktw-results button')).toHaveCount(0);
+});
