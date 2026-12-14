@@ -41,7 +41,7 @@ describe('resolveQuestion', () => {
     const match = vi.fn().mockResolvedValue('add-vendor');
     const res = await resolveQuestion('onboard a new company', candidates, { match, threshold });
     expect(res).toEqual({ kind: 'results', source: 'match', results: [addVendor] });
-    expect(match).toHaveBeenCalledWith('onboard a new company', candidates, { history: [], path: '' });
+    expect(match).toHaveBeenCalledWith('onboard a new company', candidates, { history: [], path: '', visible: [] });
     expect(match.mock.calls[0]?.[1]).toBe(candidates);
   });
 
@@ -124,11 +124,11 @@ describe('resolveQuestion', () => {
   });
 
   describe('with chat context', () => {
-    const followUp = { history: [{ question: 'add vendor', shown: ['add-vendor'] }], path: '/vendors' };
+    const followUp = { history: [{ question: 'add vendor', shown: ['add-vendor'] }], path: '/vendors', visible: [] };
 
     it('passes the context to match', async () => {
       const match = vi.fn().mockResolvedValue(null);
-      const context = { history: [], path: '/x', activeGuide: { id: 'add-vendor', step: 1 } };
+      const context = { history: [], path: '/x', visible: [], activeGuide: { id: 'add-vendor', step: 1 } };
       await resolveQuestion('zzz', candidates, { match, threshold, context });
       expect(match).toHaveBeenCalledWith('zzz', candidates, context);
     });

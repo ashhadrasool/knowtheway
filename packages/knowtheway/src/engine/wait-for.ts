@@ -11,28 +11,107 @@ function isVisible(el: HTMLElement): boolean {
   return el.getClientRects().length > 0;
 }
 
-/** First element with `data-guide="<id>"` that is actually visible, or null. */
-export function findVisibleTarget(id: string, root: ParentNode = document): HTMLElement | null {
-  const candidates = root.querySelectorAll<HTMLElement>(`[data-guide="${escapeId(id)}"]`);
-  for (const el of candidates) {
-    if (isVisible(el)) return el;
+function isModal(dialog: Element): boolean {
+  try {
+    return dialog.matches(':modal');
+  } catch {
+    // engines without :modal support have no native modal dialogs to account for
+    return false;
+  }
+}
+
+/** The topmost open modal `<dialog>`, or null. */
+function topModal(): Element | null {
+  const open = document.querySelectorAll('dialog[open]');
+  for (let i = open.length - 1; i >= 0; i--) {
+    const dialog = open[i];
+    if (dialog && isModal(dialog)) return dialog;
   }
   return null;
 }
 
-/** Resolves with the visible target as soon as it appears, or null after `timeoutMs`. */
+/** The ancestor of `el` that is a direct child of `<body>`, if any. */
+function bodyChildOf(el: Element): Element | null {
+  let node: Element | null = el;
+  while (node && node.parentElement !== document.body) node = node.parentElement;
+  return node;
+}
+
+/**
+ * Visible and usable: not inside an inert subtree, not inside a page region that a modal layer
+ * hid with aria-hidden on a child of `<body>`, and not outside the topmost open modal dialog.
+ * The element's own aria-hidden (common on icons) does not count.
+ */
+export function isReachable(el: HTMLElement): boolean {
+  if (!isVisible(el)) return false;
+  if (el.closest('[inert]')) return false;
+  const region = bodyChildOf(el);
+  if (region && region !== el && region.getAttribute('aria-hidden') === 'true') return false;
+  const modal = topModal();
+  return !modal || modal.contains(el);
+}
+
+function candidates(id: string, root: ParentNode): NodeListOf<HTMLElement> {
+  return root.querySelectorAll<HTMLElement>(`[data-guide="${escapeId(id)}"]`);
+}
+
+/** First element with `data-guide="<id>"` that the user can reach, or null. */
+export function findVisibleTarget(id: string, root: ParentNode = document): HTMLElement | null {
+  for (const el of candidates(id, root)) {
+    if (isReachable(el)) return el;
+  }
+  return null;
+}
+
+/** First element with `data-guide="<id>"` that is on screen but covered by an open layer, or null. */
+export function findBlockedTarget(id: string, root: ParentNode = document): HTMLElement | null {
+  for (const el of candidates(id, root)) {
+    if (isVisible(el) && !isReachable(el)) return el;
+  }
+  return null;
+}
+
+/** The close control of the topmost layer: the last reachable `[data-guide-dismiss]`, or null. */
+export function findDismiss(root: ParentNode = document): HTMLElement | null {
+  const all = root.querySelectorAll<HTMLElement>('[data-guide-dismiss]');
+  for (let i = all.length - 1; i >= 0; i--) {
+    const el = all[i];
+    if (el && isReachable(el)) return el;
+  }
+  return null;
+}
+
+/** Ids of the labeled controls the user can reach now, once each, in document order. */
+export function reachableGuideIds(limit: number, root: ParentNode = document): string[] {
+  const ids: string[] = [];
+  for (const el of root.querySelectorAll<HTMLElement>('[data-guide]')) {
+    if (ids.length >= limit) break;
+    const id = el.getAttribute('data-guide');
+    if (id && !ids.includes(id) && isReachable(el)) ids.push(id);
+  }
+  return ids;
+}
+
+function present(id: string, root: ParentNode): HTMLElement | null {
+  return findVisibleTarget(id, root) ?? findBlockedTarget(id, root);
+}
+
+/**
+ * Resolves as soon as the target is on screen: reachable if possible, otherwise covered by a layer
+ * (check with `isReachable`). Resolves null after `timeoutMs`.
+ */
 export function waitForTarget(
   id: string,
   timeoutMs: number,
   root: ParentNode = document,
 ): Promise<HTMLElement | null> {
-  const existing = findVisibleTarget(id, root);
+  const existing = present(id, root);
   if (existing) return Promise.resolve(existing);
 
   return new Promise((resolve) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const observer = new MutationObserver(() => {
-      const found = findVisibleTarget(id, root);
+      const found = present(id, root);
       if (found) settle(found);
     });
     const settle = (value: HTMLElement | null) => {
@@ -43,4 +122,30 @@ export function waitForTarget(
     observer.observe(document.body, { subtree: true, childList: true, attributes: true });
     timer = setTimeout(() => settle(null), timeoutMs);
   });
+}
+
+/** Resolves once the target is reachable; no timeout. After `cancel()` it never resolves. */
+export function waitForReachable(id: string, root: ParentNode = document): { promise: Promise<HTMLElement>; cancel(): void } {
+  let observer: MutationObserver | undefined;
+  let cancelled = false;
+  const promise = new Promise<HTMLElement>((resolve) => {
+    const check = (): boolean => {
+      if (cancelled) return true;
+      const found = findVisibleTarget(id, root);
+      if (!found) return false;
+      observer?.disconnect();
+      resolve(found);
+      return true;
+    };
+    if (check()) return;
+    observer = new MutationObserver(() => void check());
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+  });
+  return {
+    promise,
+    cancel: () => {
+      cancelled = true;
+      observer?.disconnect();
+    },
+  };
 }

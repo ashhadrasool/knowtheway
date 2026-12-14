@@ -3,12 +3,14 @@ import type { Guide, Step } from '../types';
 import { uiText, type UiText } from '../widget/strings';
 import type { Highlighter, PopoverSpec } from './highlighter';
 import { clearRun, saveRun } from './run-store';
-import { findVisibleTarget, waitForTarget } from './wait-for';
+import { findBlockedTarget, findDismiss, findVisibleTarget, isReachable, waitForReachable, waitForTarget } from './wait-for';
 
 export type RunnerEvent =
   | { type: 'step'; guideId: string; index: number }
   | { type: 'missing'; guideId: string; index: number }
   | { type: 'paused'; guideId: string; index: number }
+  /** The step's control is covered by an open layer; `dismiss` says whether its close control is highlighted. */
+  | { type: 'blocked'; guideId: string; index: number; dismiss: boolean }
   | { type: 'done'; guideId: string }
   | { type: 'exit'; guideId: string };
 
@@ -32,6 +34,10 @@ export class GuideRunner {
   private cleanups: (() => void)[] = [];
   // generation whose navigate or target wait is still pending
   private inFlight = 0;
+  // true while the step's control is covered by an open layer
+  private blocked = false;
+  // blocked state when the current Escape began: the layer's own handler may close it before ours runs
+  private escapeWhileBlocked = false;
 
   constructor(private readonly deps: RunnerDeps) {}
 
@@ -42,6 +48,7 @@ export class GuideRunner {
   async start(guide: Guide, fromIndex = 0): Promise<void> {
     if (this.guide) this.exit();
     this.guide = guide;
+    window.addEventListener('keydown', this.onKeydownCapture, true);
     document.addEventListener('keydown', this.onKeydown);
     await this.go(fromIndex);
   }
@@ -92,14 +99,20 @@ export class GuideRunner {
     this.deps.onEvent({ type: 'paused', guideId: guide.id, index: this.index });
   }
 
+  private readonly onKeydownCapture = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape') this.escapeWhileBlocked = this.blocked;
+  };
+
   private readonly onKeydown = (e: KeyboardEvent): void => {
     // Escape while an IME is composing cancels the composition, not the guide
-    if (e.key === 'Escape' && !e.isComposing) this.exit();
+    // while blocked, Escape belongs to the open layer: it is how many overlays close
+    if (e.key === 'Escape' && !e.isComposing && !this.blocked && !this.escapeWhileBlocked) this.exit();
   };
 
   /** Starts a new transition: invalidates pending work and removes step listeners. */
   private begin(): number {
     this.generation++;
+    this.blocked = false;
     for (const cleanup of this.cleanups.splice(0)) cleanup();
     return this.generation;
   }
@@ -107,6 +120,7 @@ export class GuideRunner {
   private stop(): void {
     this.begin();
     this.guide = null;
+    window.removeEventListener('keydown', this.onKeydownCapture, true);
     document.removeEventListener('keydown', this.onKeydown);
     this.deps.highlighter.hide();
     clearRun();
@@ -147,6 +161,81 @@ export class GuideRunner {
       return;
     }
 
+    if (!isReachable(el)) {
+      // waits without a timeout, so it runs in the background: start() and next() resolve once the user is guided
+      void this.clearBlocker(guide, index, run).then((outcome) => {
+        if (run !== this.generation) return;
+        // the control left the page while blocked: wait for it again, with the timeout, as for any step
+        if (outcome === 'gone') void this.go(index);
+        else if (outcome) this.show(guide, index, run, outcome);
+      });
+      return;
+    }
+    this.show(guide, index, run, el);
+  }
+
+  /**
+   * Guides the user to close the layer covering the step's control: highlights the topmost close control,
+   * or reports that something is on top. Resolves with the control once reachable, or 'gone' when it leaves the page;
+   * never closes anything itself.
+   */
+  private async clearBlocker(guide: Guide, index: number, run: number): Promise<HTMLElement | 'gone' | null> {
+    const step = guide.steps[index] as Step;
+    this.blocked = true;
+    let shown: HTMLElement | null | undefined;
+    let onGone: (() => void) | undefined;
+    const gone = new Promise<'gone'>((resolve) => {
+      onGone = () => resolve('gone');
+    });
+    const point = (): void => {
+      if (run !== this.generation) return;
+      if (!findBlockedTarget(step.target) && !findVisibleTarget(step.target)) {
+        onGone?.();
+        return;
+      }
+      const dismiss = findDismiss();
+      if (dismiss === shown) return;
+      shown = dismiss;
+      if (!dismiss) {
+        this.deps.highlighter.hide();
+        this.deps.onEvent({ type: 'blocked', guideId: guide.id, index, dismiss: false });
+        return;
+      }
+      dismiss.scrollIntoView?.({ block: 'center' });
+      const text = this.deps.text ?? ((key, vars) => uiText(undefined, key, vars));
+      this.deps.highlighter.show(dismiss, {
+        text: text('ktw.step.dismiss'),
+        index,
+        total: guide.steps.length,
+        showNext: false,
+        showBack: index > 0,
+        labels: this.popoverLabels(index, guide.steps.length),
+        onNext: () => undefined,
+        onBack: () => {
+          if (run === this.generation) void this.back();
+        },
+        onExit: () => this.exit(),
+      });
+      this.deps.onEvent({ type: 'blocked', guideId: guide.id, index, dismiss: true });
+    };
+    const observer = new MutationObserver(point);
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    const wait = waitForReachable(step.target);
+    this.cleanups.push(() => {
+      observer.disconnect();
+      wait.cancel();
+    });
+    point();
+    const outcome = await Promise.race([wait.promise, gone]);
+    observer.disconnect();
+    wait.cancel();
+    if (run !== this.generation) return null;
+    this.blocked = false;
+    return outcome;
+  }
+
+  private show(guide: Guide, index: number, run: number, el: HTMLElement): void {
+    const step = guide.steps[index] as Step;
     el.scrollIntoView?.({ block: 'center' });
     const ifCurrent = (fn: () => void) => () => {
       if (run === this.generation) fn();

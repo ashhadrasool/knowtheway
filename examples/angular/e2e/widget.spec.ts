@@ -179,3 +179,48 @@ test('answers a follow-up from the previous question', async ({ page }) => {
   await expect(page.locator('.ktw-start-over')).toBeHidden();
   await expect(page.locator('.ktw-results button')).toHaveCount(0);
 });
+
+test('going back to a step behind the dialog guides the user to close it', async ({ page }) => {
+  await openApp(page);
+  await ask(page, 'vendor contact');
+  await result(page, 'Add a primary contact').click();
+  await page.locator(guide('vendor-row')).first().click();
+  await page.locator(guide('vendor-contact-btn')).click();
+  await expect(page.locator(guide('contact-save-btn'))).toHaveClass(HIGHLIGHT);
+
+  await page.locator('.driver-popover-prev-btn').click();
+
+  const cancel = page.locator('[data-guide-dismiss]');
+  await expect(cancel).toHaveClass(HIGHLIGHT);
+  await expect(page.locator('.driver-popover-description')).toHaveText('Close this first');
+  await expect(page.locator(guide('vendor-contact-btn'))).not.toHaveClass(HIGHLIGHT);
+
+  await cancel.click();
+  await expect(page.locator(guide('vendor-contact-btn'))).toHaveClass(HIGHLIGHT);
+  await expect(page.locator('.driver-popover-description')).toHaveText('Click Add contact.');
+});
+
+test('keeps the guide running when the Escape that closes a layer is pressed while blocked', async ({ page }) => {
+  await openApp(page);
+  await ask(page, 'vendor contact');
+  await result(page, 'Add a primary contact').click();
+  await page.locator(guide('vendor-row')).first().click();
+  await page.locator(guide('vendor-contact-btn')).click();
+  await expect(page.locator(guide('contact-save-btn'))).toHaveClass(HIGHLIGHT);
+  await page.locator('.driver-popover-prev-btn').click();
+  await expect(page.locator('[data-guide-dismiss]')).toHaveClass(HIGHLIGHT);
+
+  await page.evaluate(() => {
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key === 'Escape') document.querySelector('[inert]')?.removeAttribute('inert');
+      },
+      true,
+    );
+  });
+  await page.keyboard.press('Escape');
+
+  await expect(page.locator(guide('contact-save-btn'))).toHaveClass(HIGHLIGHT);
+  await expect(page.locator('.driver-popover')).toHaveCount(1);
+});

@@ -21,6 +21,8 @@ export const UI_STRINGS: Record<string, string> = {
   'ktw.step.announce': 'Step {n} of {total}: {text}',
   'ktw.step.missing': "This step isn't available right now",
   'ktw.step.paused': 'The guide is paused.',
+  'ktw.step.dismiss': 'Close this first',
+  'ktw.step.blocked': "Close what's open on top first",
   'ktw.step.retry': 'Retry',
   'ktw.step.resume': 'Resume',
   'ktw.step.exit': 'Exit',

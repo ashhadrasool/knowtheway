@@ -201,7 +201,7 @@ Hash-based routing (`/#/vendors`) is not supported in v1. KnowTheWay reads the c
 
 If `t` is not supplied, content strings are shown as written. If `t` is supplied, every human-readable content string is a key passed to `t`: page and guide `title`, each `keywords` entry, step `text` and reason `text`. Search, the candidates sent to `match` and the display all use the translated strings. Widget labels also go through `t` (keys start with `ktw.`) and fall back to English when `t` returns the key unchanged. Call `KnowTheWay.refresh()` after the language changes.
 
-The step popover uses `ktw.popover.next` ("Next"), `ktw.popover.back` ("Back"), `ktw.popover.exit` ("Exit", the close button's label) and `ktw.popover.progress` ("{n} of {total}"). `{n}` and `{total}` are filled in after translation, so keep them in your translated text. The other widget keys are `ktw.button.label`, `ktw.panel.label`, `ktw.search.label`, `ktw.search.placeholder`, `ktw.search.none`, `ktw.result.page` ("Go to {title}"), `ktw.why.button`, `ktw.why.prompt`, `ktw.why.none`, `ktw.why.showMe`, `ktw.step.announce` ("Step {n} of {total}: {text}"), `ktw.step.missing`, `ktw.step.paused`, `ktw.step.retry`, `ktw.step.resume`, `ktw.step.exit`, `ktw.recorder.title`, `ktw.recorder.stop`, `ktw.recorder.copy` and `ktw.recorder.download`.
+The step popover uses `ktw.popover.next` ("Next"), `ktw.popover.back` ("Back"), `ktw.popover.exit` ("Exit", the close button's label) and `ktw.popover.progress` ("{n} of {total}"). `{n}` and `{total}` are filled in after translation, so keep them in your translated text. The other widget keys are `ktw.button.label`, `ktw.panel.label`, `ktw.search.label`, `ktw.search.placeholder`, `ktw.search.none`, `ktw.result.page` ("Go to {title}"), `ktw.why.button`, `ktw.why.prompt`, `ktw.why.none`, `ktw.why.showMe`, `ktw.step.announce` ("Step {n} of {total}: {text}"), `ktw.step.missing`, `ktw.step.paused`, `ktw.step.retry`, `ktw.step.resume`, `ktw.step.exit`, `ktw.step.dismiss` ("Close this first"), `ktw.step.blocked` ("Close what's open on top first"), `ktw.recorder.title`, `ktw.recorder.stop`, `ktw.recorder.copy` and `ktw.recorder.download`.
 
 ## Disabled reasons
 
@@ -217,6 +217,22 @@ On a disabled control, set `data-guide-disabled-reason="<reasonId>"` and remove 
 - The attribute can sit on the control or on any element around it, and hovering or clicking something inside the control (an icon or a label `<span>`) counts as the control.
 - Some component libraries set `pointer-events: none` on disabled buttons, so the button never sees the pointer. With Angular Material, use its disabled-interactive option (`[disabledInteractive]="true"`) so the button stays hoverable while disabled. Otherwise put `data-guide-disabled-reason` on a wrapper element around the button.
 - Menus and dialogs that open as native popovers (Angular Material 22 does) cover the page with a backdrop in the browser's top layer. The widget and the reason tooltip put themselves in the top layer too, and move back on top whenever another popover opens, so you can open a menu, click `?`, choose "Why can't I click this?" and click a disabled item inside the menu. Disabled items that are not buttons work too, as long as they carry `data-guide-disabled-reason`.
+
+## Overlays
+
+A step only highlights a control the user can actually reach. A control does not count when it is hidden, inside an element with the `inert` attribute, under a top-level element with `aria-hidden="true"`, or outside an open modal `<dialog>`. Most dialog and drawer libraries already set one of these on the page behind them (Angular Material sets `inert` on the drawer content while a drawer is open). If yours does not, set `inert` on the page content yourself while the overlay is open.
+
+Keep `<know-the-way>` outside anything that becomes `inert` or `aria-hidden` while an overlay is open. Otherwise its Exit button cannot be clicked and screen readers do not hear its messages. A direct child of `<body>` is safest. A control that is `inert` for another reason (an inactive tab panel or carousel slide) also counts as covered, so a step pointing at it waits until it becomes active.
+
+When a step's control is covered, the guide waits for the user to close the overlay instead of highlighting something behind it:
+
+- Mark the overlay's close button with `data-guide-dismiss`. The step then highlights that button with "Close this first". When several are reachable, the last one in the page wins, which is usually the topmost overlay. Put it only on close controls of overlays, not on toasts or banners.
+- With no `data-guide-dismiss` button, the widget shows "Close what's open on top first" with an Exit button.
+- When the overlay closes, the step continues on its own. Escape does not exit the guide while it waits, so it can close the overlay.
+
+```html
+<button type="button" data-guide-dismiss (click)="close()">Cancel</button>
+```
 
 ## Recorder
 
@@ -246,7 +262,7 @@ KnowTheWay.init({
 });
 ```
 
-`candidates` is `{ id, kind, title, keywords }[]`. `context` is `{ history, path, activeGuide? }`: the recent questions in this tab (see [Chat history](#chat-history)), the current app path, and the guide running now with its 0-based `step`. Return one of the candidate ids, or `null`. Any id that is not in the list is ignored, so the AI can never send a user somewhere you did not declare. If `match` rejects, throws or is slower than `matchTimeoutMs`, the widget falls back to keyword results.
+`candidates` is `{ id, kind, title, keywords }[]`. `context` is `{ history, path, visible, activeGuide? }`: the recent questions in this tab (see [Chat history](#chat-history)), the current app path, the `data-guide` ids the user can reach right now (up to 50; controls behind an open dialog or drawer are left out, see [Overlays](#overlays)), and the guide running now with its 0-based `step`. Return one of the candidate ids, or `null`. Any id that is not in the list is ignored, so the AI can never send a user somewhere you did not declare. If `match` rejects, throws or is slower than `matchTimeoutMs`, the widget falls back to keyword results.
 
 Your backend owns the AI provider, the API key, the prompt, rate limiting and logging. The package never sees a key. A reference prompt:
 
