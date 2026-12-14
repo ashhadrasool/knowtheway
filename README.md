@@ -354,7 +354,7 @@ npx playwright install chromium
 npx playwright test -c examples/angular
 ```
 
-`examples/angular` is the demo app and end-to-end test bed. The package is a single file with driver.js included, under 30 KB gzipped (checked in CI).
+`examples/angular` is the demo app and end-to-end test bed. The package is a single file with driver.js included, under 32 KB gzipped (checked in CI).
 
 ## License
 
