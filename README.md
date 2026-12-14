@@ -176,7 +176,7 @@ Theme the widget and the guide popups with CSS custom properties on `:root`: `--
 
 - **pages**: `id`, `path`, `title`, and optional `keywords` and `requires`. Pages appear in search as "Go to ...".
 - **guides**: `id`, `title`, `steps`, and optional `keywords` and `requires`.
-- **steps**: `target` (a `data-guide` id), `text`, `advanceOn`, and optional `path`, `requires` and `testSkipClick`.
+- **steps**: `target` (a `data-guide` id), `text`, `advanceOn`, and optional `path`, `requires`, `testSkipClick` and `optional`.
 - **reasons**: `id`, `text`, and an optional `guide` id that powers a "Show me" button.
 
 `advanceOn` is one of:
@@ -192,6 +192,8 @@ Pattern-path pages (for example `/vendors/:id`) are not offered in search becaus
 A step without `path` stays on the current page. A guide whose first step has a pattern path is dropped with a logged error, because nothing could get the user there. `requires` is an opaque string you define. KnowTheWay never interprets it, it only hands the object to `canSee`. A guide is hidden if `canSee` rejects the guide, any of its steps, or any page whose path matches a step's path.
 
 `testSkipClick: true` marks a step the test helper must never click (Save, Delete, Send).
+
+`optional: true` marks a step the user may already be past, such as "Click the List tab" when the list may already be open. When the guide reaches it, KnowTheWay skips it if the next step's control is already usable. While it is shown, the guide moves on as soon as the next control becomes usable, however the user got there. Back passes over it the same way. A last step is never skipped, and a control covered by an open layer does not count as usable.
 
 Guide, reason and title text is plain text, never HTML. Markup is shown literally.
 
@@ -335,7 +337,7 @@ test('every guide can be reached', async ({ page }) => {
 Always assert that `results` is non-empty as well as that every result is `ok`. An empty array means nothing was checked (for example, the test user can see no guides), and `[].every(...)` passes.
 
 - It checks every guide the test user can see (use `canSee` to match that user), one result per guide: `{ guideId, ok, failedStep?, missingTarget?, error? }`. A failure in one guide never stops the others.
-- Default "reach" mode walks each guide and checks that every target becomes visible. It clicks every `click` step except the last one, and for `appear:` steps waits for the element to appear. It never clicks a step marked `testSkipClick`; it stops that guide there with a pass.
+- Default "reach" mode walks each guide and checks that every target becomes visible. It clicks every `click` step except the last one, and for `appear:` steps waits for the element to appear. For an `optional` step it waits for that step's target or the next one, and skips the step when the next one shows first. It never clicks a step marked `testSkipClick`; it stops that guide there with a pass.
 - `clickThrough: true` clicks every `click` step and fills `next` steps from `inputs[guideId][stepIndex]`. This creates real records, so use it only against disposable test environments.
 - `login` runs once before any check. The helper never stores credentials.
 - If your app is served under a base path, it is taken from the path part of `baseURL` (`https://host/app/` means `/app`), or set it with the `basePath` option. Step paths and a content path starting with `/` are joined to it, and page URLs are matched with it removed, so content paths stay app-relative.

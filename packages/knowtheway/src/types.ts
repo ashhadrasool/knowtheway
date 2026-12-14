@@ -1,5 +1,5 @@
 export type AdvanceOn = 'click' | 'next' | `appear:${string}`;
-export interface Step { path?: string; target: string; text: string; advanceOn: AdvanceOn; requires?: string; testSkipClick?: boolean }
+export interface Step { path?: string; target: string; text: string; advanceOn: AdvanceOn; requires?: string; testSkipClick?: boolean; optional?: boolean }
 export interface Page { id: string; path: string; title: string; keywords?: string[]; requires?: string }
 export interface Guide { id: string; title: string; keywords?: string[]; requires?: string; steps: Step[] }
 export interface Reason { id: string; text: string; guide?: string }

@@ -31,7 +31,7 @@ function copyOptional(target: Raw, source: Raw, keys: string[]): string | null {
   for (const key of keys) {
     const value = source[key];
     if (value === undefined) continue;
-    if (key === 'keywords' ? !isStringArray(value) : key === 'testSkipClick' ? typeof value !== 'boolean' : !isNonEmptyString(value)) {
+    if (key === 'keywords' ? !isStringArray(value) : key === 'testSkipClick' || key === 'optional' ? typeof value !== 'boolean' : !isNonEmptyString(value)) {
       return `invalid "${key}"`;
     }
     target[key] = value;
@@ -46,7 +46,7 @@ function parseStep(raw: unknown, index: number): { step?: Step; error?: string }
   if (!isNonEmptyString(raw.text)) return { error: `${where} is missing "text"` };
   if (!isAdvanceOn(raw.advanceOn)) return { error: `${where} has invalid advanceOn ${JSON.stringify(raw.advanceOn)}` };
   const step: Raw = { target: raw.target, text: raw.text, advanceOn: raw.advanceOn };
-  const bad = copyOptional(step, raw, ['path', 'requires', 'testSkipClick']);
+  const bad = copyOptional(step, raw, ['path', 'requires', 'testSkipClick', 'optional']);
   if (bad) return { error: `${where} has ${bad}` };
   return { step: step as unknown as Step };
 }

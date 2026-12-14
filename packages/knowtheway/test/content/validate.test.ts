@@ -90,6 +90,22 @@ describe('validateContent', () => {
     expect(errors.some((e) => e.includes('unknown guide "missing"'))).toBe(true);
   });
 
+  it('keeps optional: true on a step', () => {
+    const input = sample();
+    input.guides[0]!.steps[0]!.optional = true;
+    const { content, errors } = validateContent(input);
+    expect(errors).toEqual([]);
+    expect(content.guides[0]?.steps[0]?.optional).toBe(true);
+  });
+
+  it('drops a guide whose step has a non-boolean optional', () => {
+    const input = sample();
+    input.guides[0]!.steps[0]!.optional = 'yes';
+    const { content, errors } = validateContent(input);
+    expect(content.guides).toHaveLength(0);
+    expect(errors.some((e) => e.includes('invalid "optional"'))).toBe(true);
+  });
+
   it('drops a guide with zero steps', () => {
     const input = sample();
     input.guides[0]!.steps = [];
@@ -103,5 +119,11 @@ describe('knowtheway.schema.json', () => {
   it('parses and has the expected $id', () => {
     const schema = JSON.parse(readFileSync(resolve(process.cwd(), 'schema/knowtheway.schema.json'), 'utf8'));
     expect(schema.$id).toBe('https://unpkg.com/knowtheway/schema/knowtheway.schema.json');
+  });
+
+  it('allows a boolean optional on a step', () => {
+    const schema = JSON.parse(readFileSync(resolve(process.cwd(), 'schema/knowtheway.schema.json'), 'utf8'));
+    const text = JSON.stringify(schema);
+    expect(text).toContain('"optional":{"type":"boolean"');
   });
 });

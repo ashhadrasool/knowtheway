@@ -59,7 +59,11 @@ export class GuideRunner {
   }
 
   async back(): Promise<void> {
-    if (this.guide && this.index > 0) await this.go(this.index - 1);
+    const guide = this.guide;
+    if (!guide) return;
+    let index = this.index - 1;
+    while (index >= 0 && this.canSkip(guide, index)) index--;
+    if (index >= 0) await this.go(index);
   }
 
   async retry(): Promise<void> {
@@ -153,8 +157,17 @@ export class GuideRunner {
       if (run !== this.generation) return;
     }
 
-    const el = await waitForTarget(step.target, this.deps.timeoutMs);
+    if (this.canSkip(guide, index)) {
+      await this.go(index + 1);
+      return;
+    }
+
+    const el = await this.waitForStep(guide, index);
     if (run !== this.generation) return;
+    if (el === 'skip') {
+      await this.go(index + 1);
+      return;
+    }
     this.inFlight = 0;
     if (!el) {
       this.deps.highlighter.hide();
@@ -173,6 +186,25 @@ export class GuideRunner {
       return;
     }
     this.show(guide, index, run, el);
+  }
+
+  /** An optional step is skipped when the next step's control is already usable: the user is past it. */
+  private canSkip(guide: Guide, index: number): boolean {
+    const next = guide.steps[index + 1];
+    return guide.steps[index]?.optional === true && next !== undefined && findVisibleTarget(next.target) !== null;
+  }
+
+  /** The step's control, or 'skip' for an optional step whose next control becomes usable first. */
+  private async waitForStep(guide: Guide, index: number): Promise<HTMLElement | 'skip' | null> {
+    const step = guide.steps[index] as Step;
+    const next = guide.steps[index + 1];
+    if (!step.optional || !next) return waitForTarget(step.target, this.deps.timeoutMs);
+    const nextReady = waitForReachable(next.target);
+    try {
+      return await Promise.race([waitForTarget(step.target, this.deps.timeoutMs), nextReady.promise.then(() => 'skip' as const)]);
+    } finally {
+      nextReady.cancel();
+    }
   }
 
   /**
@@ -254,6 +286,9 @@ export class GuideRunner {
     });
     this.deps.onEvent({ type: 'step', guideId: guide.id, index });
     this.armAdvance(guide, index, el, ifCurrent(() => void this.next()));
+    const next = guide.steps[index + 1];
+    // the user may get past an optional step another way, such as a link elsewhere on the page
+    if (step.optional && next) this.watchFor(next.target, ifCurrent(() => void this.next()));
   }
 
   private popoverLabels(index: number, total: number): PopoverSpec['labels'] {

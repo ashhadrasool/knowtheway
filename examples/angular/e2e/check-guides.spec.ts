@@ -29,3 +29,45 @@ test('reports the failing step and the missing target without stopping other gui
     { guideId: 'add-contact', ok: true },
   ]);
 });
+
+test('skips an optional step when the next target is already visible, and checks it otherwise', async ({ page }) => {
+  test.setTimeout(15_000);
+  const content: Content = {
+    pages: [],
+    reasons: [],
+    guides: [
+      {
+        id: 'skipped',
+        title: 'Skipped',
+        steps: [
+          { path: '/vendors', target: 'not-here', text: 'Open the tab', advanceOn: 'click', optional: true },
+          { target: 'vendor-add-btn', text: 'Click Add vendor', advanceOn: 'click', testSkipClick: true },
+        ],
+      },
+      {
+        id: 'walked',
+        title: 'Walked',
+        steps: [
+          { path: '/vendors', target: 'vendor-add-btn', text: 'Click Add vendor', advanceOn: 'click', optional: true },
+          { target: 'vendor-name-input', text: 'Type the name', advanceOn: 'next' },
+        ],
+      },
+      {
+        id: 'neither',
+        title: 'Neither',
+        steps: [
+          { path: '/vendors', target: 'not-here', text: 'Open the tab', advanceOn: 'click', optional: true },
+          { target: 'also-not-here', text: 'Click it', advanceOn: 'click' },
+        ],
+      },
+    ],
+  };
+
+  const results = await checkGuides(page, content, { baseURL: BASE_URL, timeoutMs: TIMEOUT_MS });
+
+  expect(results).toEqual([
+    { guideId: 'skipped', ok: true },
+    { guideId: 'walked', ok: true },
+    { guideId: 'neither', ok: false, failedStep: 0, missingTarget: 'not-here' },
+  ]);
+});
