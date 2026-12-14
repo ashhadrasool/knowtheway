@@ -14,6 +14,7 @@ Today every question reaches the `match` hook on its own. A follow-up such as "a
 - Existing hooks keep working unchanged: the third argument is optional to read.
 - A host can turn the memory off with `history: false`.
 - A user can clear the conversation from the panel.
+- Stays generic: no app, AI provider, model, endpoint or prompt is built in. The widget only hands the history to the host's `match` hook; which AI answers it, and how, is the host's choice. With no hook, nothing new is sent anywhere and search works as today.
 
 ## Non-goals
 
@@ -59,7 +60,7 @@ Today every question reaches the `match` hook on its own. A follow-up such as "a
 - **Search order:** unchanged for the first question. When the history has at least one turn and a `match` hook exists, the widget asks the hook first, before the keyword shortcut. If the hook returns null, times out or returns an unknown id, the widget shows the keyword results exactly as today. Why-mode questions still skip the hook.
 - **Clearing:** a "Start over" link appears in the panel while the history is not empty. It clears `ktw:history` (not a paused guide's `ktw:run`) and empties the search box. Translatable as `ktw.history.clear`.
 - **Privacy note in README:** the history holds the user's own questions, lives only in the tab's `sessionStorage`, and is sent to the host's `match` endpoint with each question.
-- **README:** document `MatchContext`, `history: false`, and a backend sketch that turns the history into alternating user/assistant messages, puts the fixed instructions and the candidate list first so prompt caching can reuse them, and accepts only an id from the candidates.
+- **README:** document `MatchContext`, `history: false`, and a provider-neutral backend sketch (plain pseudo-steps, no SDK) that turns the history into alternating user/assistant messages, puts the fixed instructions and the candidate list first so prompt caching can reuse them, and accepts only an id from the candidates.
 - **Release:** minor changeset (0.4.0).
 
 ## Tests that pin it
