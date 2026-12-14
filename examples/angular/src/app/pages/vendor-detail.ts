@@ -7,25 +7,27 @@ import { VendorStore } from '../vendor-store';
   selector: 'app-vendor-detail',
   imports: [RouterLink],
   template: `
-    <p><a routerLink="/vendors">Back to vendors</a></p>
     @if (vendor(); as vendor) {
-      <h1>{{ vendor.name }}</h1>
-      <p>Primary contact: {{ vendor.contact ?? 'none' }}</p>
-      <div class="actions">
-        @if (roles.can('vendors.edit')) {
-          <button type="button" data-guide="vendor-contact-btn" (click)="openContact()">Add contact</button>
-        }
-        @if (vendor.contact) {
-          <button type="button" data-guide="vendor-send-report-btn" (click)="sent.set(true)">Send report</button>
-        } @else {
-          <button type="button" disabled data-guide="vendor-send-report-btn" data-guide-disabled-reason="needs-contact">
-            Send report
-          </button>
+      <div [attr.inert]="dialogOpen() ? '' : null">
+        <p><a routerLink="/vendors">Back to vendors</a></p>
+        <h1>{{ vendor.name }}</h1>
+        <p>Primary contact: {{ vendor.contact ?? 'none' }}</p>
+        <div class="actions">
+          @if (roles.can('vendors.edit')) {
+            <button type="button" data-guide="vendor-contact-btn" (click)="openContact()">Add contact</button>
+          }
+          @if (vendor.contact) {
+            <button type="button" data-guide="vendor-send-report-btn" (click)="sent.set(true)">Send report</button>
+          } @else {
+            <button type="button" disabled data-guide="vendor-send-report-btn" data-guide-disabled-reason="needs-contact">
+              Send report
+            </button>
+          }
+        </div>
+        @if (sent()) {
+          <p role="status">Report sent to {{ vendor.contact }}.</p>
         }
       </div>
-      @if (sent()) {
-        <p role="status">Report sent to {{ vendor.contact }}.</p>
-      }
       @if (dialogOpen()) {
         <form class="dialog" role="dialog" aria-label="Add contact" data-guide="contact-dialog" (submit)="saveContact($event)">
           <label for="contact-name">Contact name</label>
@@ -38,11 +40,12 @@ import { VendorStore } from '../vendor-store';
           />
           <div class="actions">
             <button type="submit" data-guide="contact-save-btn">Save</button>
-            <button type="button" (click)="dialogOpen.set(false)">Cancel</button>
+            <button type="button" data-guide-dismiss (click)="dialogOpen.set(false)">Cancel</button>
           </div>
         </form>
       }
     } @else {
+      <p><a routerLink="/vendors">Back to vendors</a></p>
       <h1>Vendor not found</h1>
     }
   `,
