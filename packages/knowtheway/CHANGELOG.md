@@ -1,5 +1,18 @@
 # knowtheway
 
+## 0.7.0
+
+### Minor Changes
+
+- 99811e4: Let users drag the widget to another place, or move it with Alt and the arrow keys. The place is remembered. Pass `movable: false` to turn this off.
+- 650fdcf: Steps can be marked `optional: true`. The guide skips such a step when the next step's control is already usable, moves on from it as soon as that control becomes usable, and Back passes over it. `checkGuides` skips it the same way.
+
+### Patch Changes
+
+- 954363a: Kept dropdown lists clickable during a step. A list that the highlighted control opens elsewhere on the page, linked through `aria-controls` or `aria-owns`, used to ignore clicks until the step ended.
+- 1b7e322: Listing the controls the user can reach for `match` now looks for the open modal dialog once per question and skips style lookups for controls a layer already covers.
+- 03a64b1: While a step waits behind an overlay, the widget now ignores page changes that cannot cover or uncover a control and checks at most once every 100 ms, so busy pages stay smooth.
+
 ## 0.6.1
 
 ### Patch Changes
