@@ -14,6 +14,7 @@ export const UI_STRINGS: Record<string, string> = {
   'ktw.voice.error': "Voice input isn't working right now.",
   'ktw.result.page': 'Go to {title}',
   'ktw.why.button': "Why can't I click this?",
+  'ktw.history.clear': 'Start over',
   'ktw.why.prompt': 'Click the control you want to know about. Press Esc to cancel.',
   'ktw.why.none': NO_REASON_TEXT,
   'ktw.why.showMe': 'Show me',

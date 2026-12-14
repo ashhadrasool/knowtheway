@@ -407,3 +407,56 @@ describe('top layer', () => {
     expect(message()).toBe('Add a primary contact first.');
   });
 });
+
+describe('start over', () => {
+  const startOver = () => q<HTMLButtonElement>('.ktw-start-over');
+
+  it('is hidden when there is no history', async () => {
+    await init();
+    openPanel();
+    expect(startOver().hidden).toBe(true);
+  });
+
+  it('shows after a search that leaves history', async () => {
+    await init();
+    openPanel();
+    await ask('add a vendor');
+    expect(startOver().hidden).toBe(false);
+    expect(startOver().textContent).toBe('Start over');
+  });
+
+  it('shows on open when history is left from earlier in the tab', async () => {
+    sessionStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'q', shown: [] }], savedAt: Date.now() }));
+    await init();
+    openPanel();
+    expect(startOver().hidden).toBe(false);
+  });
+
+  it('clears history, the box and the results but keeps a paused guide', async () => {
+    await init();
+    openPanel();
+    await ask('add a vendor');
+    sessionStorage.setItem('ktw:run', JSON.stringify({ guideId: 'add-vendor', stepIndex: 1, savedAt: Date.now() }));
+    startOver().click();
+    expect(sessionStorage.getItem('ktw:history')).toBeNull();
+    expect(sessionStorage.getItem('ktw:run')).not.toBeNull();
+    expect(q<HTMLInputElement>('.ktw-input').value).toBe('');
+    expect(resultLabels()).toEqual([]);
+    expect(startOver().hidden).toBe(true);
+    expect(widget().activeElement).toBe(q('.ktw-input'));
+  });
+
+  it('never shows with history: false', async () => {
+    await init({ history: false });
+    openPanel();
+    await ask('add a vendor');
+    expect(startOver().hidden).toBe(true);
+  });
+
+  it('translates its label', async () => {
+    await init({ t: (key) => (key === 'ktw.history.clear' ? 'Neu beginnen' : key) });
+    openPanel();
+    await ask('add a vendor');
+    expect(startOver().textContent).toBe('Neu beginnen');
+  });
+});

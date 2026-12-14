@@ -1,4 +1,4 @@
-import type { Candidate, KnowTheWayConfig } from '../types';
+import type { Candidate, KnowTheWayConfig, MatchContext } from '../types';
 import { searchKeyword } from './keyword';
 import { isWhyQuestion } from './why';
 
@@ -16,6 +16,8 @@ export interface ResolveOptions {
   threshold: number;
   whyPhrases?: string[];
   matchTimeoutMs?: number;
+  /** Recent conversation and location, passed to `match`. With history, `match` is asked before keywords. */
+  context?: MatchContext;
 }
 
 // Resolves to null on rejection, a synchronous throw, or timeout, so a broken host hook never breaks search.
@@ -23,6 +25,7 @@ async function askMatch(
   match: NonNullable<KnowTheWayConfig['match']>,
   query: string,
   candidates: Candidate[],
+  context: MatchContext,
   timeoutMs: number,
 ): Promise<string | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -30,7 +33,7 @@ async function askMatch(
     timer = setTimeout(() => resolve(null), timeoutMs);
   });
   try {
-    return await Promise.race([Promise.resolve().then(() => match(query, candidates)), timeout]);
+    return await Promise.race([Promise.resolve().then(() => match(query, candidates, context)), timeout]);
   } catch {
     return null;
   } finally {
@@ -44,7 +47,11 @@ export async function resolveQuestion(query: string, candidates: Candidate[], op
   const ranked = searchKeyword(query, candidates).slice(0, MAX_KEYWORD_RESULTS);
   const top = ranked[0];
   const keywordCandidates = ranked.map((r) => r.candidate);
-  if (top && top.score >= opts.threshold) {
+  const confident = top !== undefined && top.score >= opts.threshold;
+  const context = opts.context ?? { history: [], path: '' };
+  const followUp = opts.match !== undefined && context.history.length > 0;
+
+  if (confident && !followUp) {
     return { kind: 'results', results: keywordCandidates, source: 'keyword' };
   }
 
@@ -54,8 +61,9 @@ export async function resolveQuestion(query: string, candidates: Candidate[], op
       : { kind: 'none', suggestions: [] };
   }
 
-  const id = await askMatch(opts.match, query, candidates, opts.matchTimeoutMs ?? DEFAULT_MATCH_TIMEOUT_MS);
+  const id = await askMatch(opts.match, query, candidates, context, opts.matchTimeoutMs ?? DEFAULT_MATCH_TIMEOUT_MS);
   const matched = id === null ? undefined : candidates.find((c) => c.id === id);
   if (matched) return { kind: 'results', results: [matched], source: 'match' };
+  if (confident) return { kind: 'results', results: keywordCandidates, source: 'keyword' };
   return { kind: 'none', suggestions: keywordCandidates };
 }

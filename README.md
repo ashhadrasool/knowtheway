@@ -157,7 +157,8 @@ All fields except `guides` are optional.
 | `guides` | `string \| Content` | none (required) | URL of the content JSON, or the content object itself. |
 | `navigate` | `(path) => void \| Promise` | `location.assign(path)` | How to move to a page without reloading a single-page app. Pass your router. |
 | `canSee` | `(item) => boolean` | everything visible | Called with each page, guide and step. Return `false` to hide it. |
-| `match` | `(question, candidates) => Promise<string \| null>` | none | Optional AI picker, see [AI matching](#ai-matching). |
+| `match` | `(question, candidates, context) => Promise<string \| null>` | none | Optional AI picker, see [AI matching](#ai-matching). |
+| `history` | `boolean` | `true` | Remembers recent questions in this tab and passes them to `match`, see [Chat history](#chat-history). |
 | `t` | `(key) => string` | content shown as written | Translate keys, see [Text and translation](#text-and-translation). |
 | `whyPhrases` | `string[]` | English phrases such as "why is", "why can't I", "greyed out", "disabled" | Phrases that switch the widget to "Why can't I click this?" mode. Pass your own for other languages. |
 | `basePath` | `string` | detected from `<base href>`, else none | Path the app is served under, such as `/app`. |
@@ -229,23 +230,23 @@ Then either call `KnowTheWay.record()` in the browser console, or open any page 
 
 ## AI matching
 
-Keyword search runs locally on titles and keywords. If the best score is below `matchThreshold` and you pass `match`, KnowTheWay calls it with the question and the list of guides and pages the user is allowed to see:
+Keyword search runs locally on titles and keywords. If the best score is below `matchThreshold` and you pass `match`, KnowTheWay calls it with the question, the list of guides and pages the user is allowed to see, and a `context` with the conversation so far:
 
 ```ts
 KnowTheWay.init({
   guides: 'knowtheway.json',
-  match: async (question, candidates) => {
+  match: async (question, candidates, context) => {
     const res = await fetch('/api/help-match', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, candidates }),
+      body: JSON.stringify({ question, candidates, context }),
     });
     return (await res.json()).id ?? null;
   },
 });
 ```
 
-`candidates` is `{ id, kind, title, keywords }[]`. Return one of those ids, or `null`. Any id that is not in the list is ignored, so the AI can never send a user somewhere you did not declare. If `match` rejects, throws or is slower than `matchTimeoutMs`, the widget falls back to keyword results.
+`candidates` is `{ id, kind, title, keywords }[]`. `context` is `{ history, path, activeGuide? }`: the recent questions in this tab (see [Chat history](#chat-history)), the current app path, and the guide running now with its 0-based `step`. Return one of the candidate ids, or `null`. Any id that is not in the list is ignored, so the AI can never send a user somewhere you did not declare. If `match` rejects, throws or is slower than `matchTimeoutMs`, the widget falls back to keyword results.
 
 Your backend owns the AI provider, the API key, the prompt, rate limiting and logging. The package never sees a key. A reference prompt:
 
@@ -254,6 +255,23 @@ You help users find the right page or guide in a web app.
 Below is a list of options (id, title, keywords) and a user question.
 Pick the single best id from this list for the user's question, or reply null. Reply with the id only.
 ```
+
+### Chat history
+
+So that follow-ups such as "and how do I delete it?" work, the widget remembers recent questions and passes them to `match` as `context.history`, oldest first. Each entry is `{ question, shown, picked?, outcome? }`: the question, the ids the widget showed, the id the user opened, and for a guide whether it ran to the end (`finished`) or was closed early (`stopped`).
+
+- It lives only in this tab's `sessionStorage`: the last 10 questions, each cut to 500 characters, forgotten 30 minutes after the last change or when the tab closes. Nothing is stored on a server by the widget.
+- It is sent to your `match` function with each question, so your backend sees the user's recent questions. Treat it like the question itself.
+- Once there is history, a question goes to `match` first, even when keyword search alone would be confident, because a follow-up needs the earlier questions to make sense. If `match` returns nothing usable, the keyword results show as usual.
+- A **Start over** button in the panel clears it. A paused guide is kept.
+- Pass `history: false` to turn it off: nothing is stored and `context.history` is always empty.
+
+A backend for a chat model can use it like this:
+
+1. Put the fixed instructions and the candidate list first, so your provider's prompt caching can reuse them across questions.
+2. Add each earlier turn as a user message with its question, followed by an assistant message with the title of what the user opened, or "no pick".
+3. Add the new question last, with the current path and running guide if they help.
+4. Accept the answer only if it is one of the candidate ids; otherwise return `null`.
 
 ## Voice input
 
