@@ -41,7 +41,7 @@ describe('resolveQuestion', () => {
     const match = vi.fn().mockResolvedValue('add-vendor');
     const res = await resolveQuestion('onboard a new company', candidates, { match, threshold });
     expect(res).toEqual({ kind: 'results', source: 'match', results: [addVendor] });
-    expect(match).toHaveBeenCalledWith('onboard a new company', candidates);
+    expect(match).toHaveBeenCalledWith('onboard a new company', candidates, { history: [], path: '' });
     expect(match.mock.calls[0]?.[1]).toBe(candidates);
   });
 

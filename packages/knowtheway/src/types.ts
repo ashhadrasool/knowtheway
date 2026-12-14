@@ -5,11 +5,32 @@ export interface Guide { id: string; title: string; keywords?: string[]; require
 export interface Reason { id: string; text: string; guide?: string }
 export interface Content { pages: Page[]; guides: Guide[]; reasons: Reason[] }
 export interface Candidate { id: string; kind: 'page' | 'guide'; title: string; keywords: string[] }
+/** One earlier question in this tab and what came of it. */
+export interface Turn {
+  question: string;
+  /** Candidate ids the widget showed for it, in order. */
+  shown: string[];
+  /** The id the user opened, if any. */
+  picked?: string;
+  /** For a picked guide: ran to the end, or was closed early. */
+  outcome?: 'finished' | 'stopped';
+}
+/** What `match` receives besides the question: the recent conversation and where the user is. */
+export interface MatchContext {
+  /** Oldest first, at most 10. Empty when `history` is false. */
+  history: Turn[];
+  /** Current app path, base path removed. */
+  path: string;
+  /** The guide running now; `step` is 0-based. */
+  activeGuide?: { id: string; step: number };
+}
 export interface KnowTheWayConfig {
   guides: string | Content;
   navigate?: (path: string) => void | Promise<unknown>;
   canSee?: (item: Page | Guide | Step) => boolean;
-  match?: (question: string, candidates: Candidate[]) => Promise<string | null>;
+  match?: (question: string, candidates: Candidate[], context: MatchContext) => Promise<string | null>;
+  /** Remembers recent questions in this tab and passes them to match. Default: true. */
+  history?: boolean;
   t?: (key: string) => string;
   whyPhrases?: string[];
   /** Path the app is served under, e.g. '/app'. Default: detected from the document's <base href>. */

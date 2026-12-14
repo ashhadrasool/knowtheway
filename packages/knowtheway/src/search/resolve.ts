@@ -30,7 +30,7 @@ async function askMatch(
     timer = setTimeout(() => resolve(null), timeoutMs);
   });
   try {
-    return await Promise.race([Promise.resolve().then(() => match(query, candidates)), timeout]);
+    return await Promise.race([Promise.resolve().then(() => match(query, candidates, { history: [], path: '' })), timeout]);
   } catch {
     return null;
   } finally {
