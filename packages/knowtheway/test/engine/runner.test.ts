@@ -501,3 +501,122 @@ describe('GuideRunner', () => {
     });
   });
 });
+
+describe('GuideRunner with a covering layer', () => {
+  const single: Guide = { id: 'single', title: 'Single', steps: [{ target: 'save', text: 'Click Save', advanceOn: 'click' }] };
+
+  function coveredPage(): { page: HTMLElement; target: HTMLElement } {
+    const page = document.createElement('div');
+    page.setAttribute('inert', '');
+    const target = makeTarget('save');
+    page.appendChild(target);
+    document.body.appendChild(page);
+    return { page, target };
+  }
+
+  function overlay(): { panel: HTMLElement; close: HTMLElement } {
+    const panel = document.createElement('div');
+    const close = makeTarget('panel-close');
+    close.setAttribute('data-guide-dismiss', '');
+    panel.appendChild(close);
+    document.body.appendChild(panel);
+    return { panel, close };
+  }
+
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    sessionStorage.clear();
+  });
+
+  it('highlights the close control with "Close this first" and no Next', async () => {
+    coveredPage();
+    const { close } = overlay();
+    const { runner, events, shows, lastSpec } = setup();
+    await runner.start(single);
+    expect(shows[shows.length - 1]?.el).toBe(close);
+    expect(lastSpec().text).toBe('Close this first');
+    expect(lastSpec().showNext).toBe(false);
+    expect(events[events.length - 1]).toEqual({ type: 'blocked', guideId: 'single', index: 0, dismiss: true });
+  });
+
+  it('shows the step as soon as the layer is closed', async () => {
+    const { page, target } = coveredPage();
+    const { panel } = overlay();
+    const { runner, events, shows } = setup();
+    await runner.start(single);
+    panel.remove();
+    page.removeAttribute('inert');
+    await flush();
+    expect(shows[shows.length - 1]?.el).toBe(target);
+    expect(events[events.length - 1]).toEqual({ type: 'step', guideId: 'single', index: 0 });
+  });
+
+  it('reports blocked without a dismiss control and hides the highlight', async () => {
+    coveredPage();
+    const { runner, events, highlighter } = setup();
+    await runner.start(single);
+    expect(highlighter.show).not.toHaveBeenCalled();
+    expect(events[events.length - 1]).toEqual({ type: 'blocked', guideId: 'single', index: 0, dismiss: false });
+  });
+
+  it('moves the highlight to a newer close control, such as a confirmation on top', async () => {
+    coveredPage();
+    const first = overlay();
+    const { runner, shows } = setup();
+    await runner.start(single);
+    first.panel.setAttribute('inert', '');
+    const confirm = overlay();
+    await flush();
+    expect(shows[shows.length - 1]?.el).toBe(confirm.close);
+  });
+
+  it('falls back to the blocked message when the close control gets covered', async () => {
+    coveredPage();
+    const { panel } = overlay();
+    const { runner, events, highlighter } = setup();
+    await runner.start(single);
+    const hides = highlighter.hides;
+    panel.setAttribute('inert', '');
+    await flush();
+    expect(highlighter.hides).toBeGreaterThan(hides);
+    expect(events[events.length - 1]).toEqual({ type: 'blocked', guideId: 'single', index: 0, dismiss: false });
+  });
+
+  it('lets Escape close the layer without exiting the guide while blocked', async () => {
+    coveredPage();
+    overlay();
+    const { runner, events } = setup();
+    await runner.start(single);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(events.some((e) => e.type === 'exit')).toBe(false);
+    expect(runner.active).toEqual({ guideId: 'single', index: 0 });
+  });
+
+  it('still exits on Escape once the step is shown', async () => {
+    const { page } = coveredPage();
+    const { runner, events } = setup();
+    await runner.start(single);
+    page.removeAttribute('inert');
+    await flush();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(events[events.length - 1]).toEqual({ type: 'exit', guideId: 'single' });
+  });
+
+  it('stops watching after exit while blocked', async () => {
+    const { page } = coveredPage();
+    overlay();
+    const { runner, highlighter } = setup();
+    await runner.start(single);
+    runner.exit();
+    const shown = vi.mocked(highlighter.show).mock.calls.length;
+    page.removeAttribute('inert');
+    await flush();
+    expect(vi.mocked(highlighter.show).mock.calls.length).toBe(shown);
+  });
+
+  it('still reports a target that is not there at all as missing', async () => {
+    const { runner, events } = setup('/', 20);
+    await runner.start(single);
+    expect(events[events.length - 1]).toEqual({ type: 'missing', guideId: 'single', index: 0 });
+  });
+});
