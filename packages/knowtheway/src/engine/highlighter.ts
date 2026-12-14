@@ -1,4 +1,5 @@
 import { driver, type Driver } from 'driver.js';
+import { allowLinkedPanels } from './linked-panels';
 
 export interface PopoverSpec {
   text: string;
@@ -21,9 +22,12 @@ export interface Highlighter {
 /** Highlighter backed by driver.js. The runner owns Escape and step order, so driver.js only draws. */
 export function createDriverHighlighter(): Highlighter {
   let instance: Driver | null = null;
+  let releasePanels: (() => void) | null = null;
 
   return {
     show(el, spec) {
+      releasePanels?.();
+      releasePanels = allowLinkedPanels(el);
       instance ??= driver({
         allowClose: true,
         overlayClickBehavior: 'none',
@@ -59,6 +63,8 @@ export function createDriverHighlighter(): Highlighter {
       });
     },
     hide() {
+      releasePanels?.();
+      releasePanels = null;
       instance?.destroy();
       instance = null;
     },

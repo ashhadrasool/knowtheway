@@ -95,4 +95,63 @@ describe('createDriverHighlighter', () => {
     highlighter.hide();
     expect(query('.driver-popover')).toBeNull();
   });
+
+  it('lets the user click a list the highlighted control opens elsewhere on the page', async () => {
+    const input = makeTarget();
+    highlighter.show(input, makeSpec());
+    await settle();
+
+    const panel = document.createElement('div');
+    panel.id = 'company-options';
+    panel.innerHTML = '<div role="option">Slack</div>';
+    document.body.appendChild(panel);
+    input.setAttribute('aria-controls', 'company-options');
+    await settle();
+
+    expect(panel.classList.contains('driver-allowed-element')).toBe(true);
+  });
+
+  it('follows aria-owns on an element inside the highlighted control', async () => {
+    const field = makeTarget();
+    const trigger = document.createElement('span');
+    field.appendChild(trigger);
+    const panel = document.createElement('div');
+    panel.id = 'role-options';
+    document.body.appendChild(panel);
+    trigger.setAttribute('aria-owns', 'role-options');
+
+    highlighter.show(field, makeSpec());
+    await settle();
+
+    expect(panel.classList.contains('driver-allowed-element')).toBe(true);
+  });
+
+  it('makes the list unclickable again when the step ends', async () => {
+    const input = makeTarget();
+    const panel = document.createElement('div');
+    panel.id = 'company-options';
+    document.body.appendChild(panel);
+    input.setAttribute('aria-controls', 'company-options');
+    highlighter.show(input, makeSpec());
+    await settle();
+
+    highlighter.hide();
+
+    expect(panel.classList.contains('driver-allowed-element')).toBe(false);
+  });
+
+  it('leaves a list alone that the page marked itself', async () => {
+    const input = makeTarget();
+    const panel = document.createElement('div');
+    panel.id = 'company-options';
+    panel.className = 'driver-allowed-element';
+    document.body.appendChild(panel);
+    input.setAttribute('aria-controls', 'company-options');
+    highlighter.show(input, makeSpec());
+    await settle();
+
+    highlighter.hide();
+
+    expect(panel.classList.contains('driver-allowed-element')).toBe(true);
+  });
 });
