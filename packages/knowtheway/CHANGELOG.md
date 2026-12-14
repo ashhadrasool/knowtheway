@@ -1,5 +1,11 @@
 # knowtheway
 
+## 0.5.0
+
+### Minor Changes
+
+- e04c6f0: Steps now skip controls covered by an open overlay and guide the user to close it first (mark close buttons with data-guide-dismiss). match also receives the controls the user can reach.
+
 ## 0.4.0
 
 ### Minor Changes
