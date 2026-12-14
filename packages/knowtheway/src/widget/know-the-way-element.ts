@@ -114,6 +114,7 @@ class KnowTheWayElement extends Base {
   private readonly mic = make('button', 'ktw-mic');
   private voiceSession: { abort(): void } | null = null;
   private readonly whyButton = make('button', 'ktw-why');
+  private readonly startOverButton = make('button', 'ktw-start-over');
   private readonly message = make('div', 'ktw-message');
   private readonly results = make('ul', 'ktw-results');
   private readonly live = make('div', 'ktw-live');
@@ -141,7 +142,7 @@ class KnowTheWayElement extends Base {
     this.mic.innerHTML = MIC_ICON;
     const searchRow = make('div', 'ktw-search');
     searchRow.append(this.input, this.mic);
-    this.panel.append(searchRow, this.whyButton, this.message, this.results);
+    this.panel.append(searchRow, this.whyButton, this.startOverButton, this.message, this.results);
     this.root.append(style, this.launcher, this.panel, this.live);
 
     this.launcher.addEventListener('click', () => (this.panel.hidden ? this.openPanel() : this.closePanel(true)));
@@ -156,6 +157,7 @@ class KnowTheWayElement extends Base {
       this.closePanel(true);
     });
     this.whyButton.addEventListener('click', () => this.startWhy());
+    this.startOverButton.addEventListener('click', () => this.startOver());
     this.mic.addEventListener('click', () => (this.voiceSession ? this.stopVoice() : this.startVoice()));
     this.sync();
   }
@@ -232,6 +234,8 @@ class KnowTheWayElement extends Base {
     this.input.placeholder = this.s('ktw.search.placeholder');
     this.input.setAttribute('aria-label', this.s('ktw.search.label'));
     this.whyButton.textContent = this.s('ktw.why.button');
+    this.startOverButton.textContent = this.s('ktw.history.clear');
+    this.syncStartOver();
     this.mic.hidden = !(host?.voice && speechRecognitionCtor());
     this.setMicState();
     if (!ready) {
@@ -281,6 +285,7 @@ class KnowTheWayElement extends Base {
     if (!host) return;
     this.panel.hidden = false;
     this.launcher.setAttribute('aria-expanded', 'true');
+    this.syncStartOver();
     if (focusInput) this.input.focus();
   }
 
@@ -314,6 +319,20 @@ class KnowTheWayElement extends Base {
     this.message.replaceChildren(...nodes);
   }
 
+  private syncStartOver(): void {
+    this.startOverButton.hidden = !host?.hasHistory();
+  }
+
+  private startOver(): void {
+    host?.clearHistory();
+    this.searchSeq++;
+    this.input.value = '';
+    this.setMessage(null);
+    this.renderResults([]);
+    this.syncStartOver();
+    this.input.focus();
+  }
+
   private clearRunnerMessage(): void {
     if (!this.runnerMessage) return;
     this.runnerMessage = false;
@@ -325,6 +344,7 @@ class KnowTheWayElement extends Base {
     const seq = ++this.searchSeq;
     const resolution = await host.search(query);
     if (seq !== this.searchSeq || !host) return;
+    this.syncStartOver();
     this.runnerMessage = false;
     this.setMessage(null);
     if (resolution.kind === 'why') {

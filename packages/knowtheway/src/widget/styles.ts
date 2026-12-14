@@ -108,10 +108,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--_accent); o
 .ktw-input {
   flex: 1; min-width: 0; width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: calc(var(--_radius) / 2);
 }
-.ktw-why, .ktw-actions button, .ktw-results button {
+.ktw-why, .ktw-start-over, .ktw-actions button, .ktw-results button {
   border: 1px solid transparent; border-radius: calc(var(--_radius) / 2); background: none; text-align: left;
 }
 .ktw-why { margin-top: 8px; padding: 4px 0; color: var(--_accent); }
+.ktw-start-over { margin-top: 8px; margin-left: 12px; padding: 4px 0; color: inherit; opacity: 0.75; }
+.ktw-start-over[hidden] { display: none; }
 .ktw-message:empty { display: none; }
 .ktw-message { margin-top: 10px; }
 .ktw-message-text { margin: 0 0 6px; }
