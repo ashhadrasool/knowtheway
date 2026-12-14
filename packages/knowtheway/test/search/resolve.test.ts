@@ -122,4 +122,41 @@ describe('resolveQuestion', () => {
   it('returns none when no match is provided and nothing matches', async () => {
     expect(await resolveQuestion('zzz', candidates, { threshold })).toEqual({ kind: 'none', suggestions: [] });
   });
+
+  describe('with chat context', () => {
+    const followUp = { history: [{ question: 'add vendor', shown: ['add-vendor'] }], path: '/vendors' };
+
+    it('passes the context to match', async () => {
+      const match = vi.fn().mockResolvedValue(null);
+      const context = { history: [], path: '/x', activeGuide: { id: 'add-vendor', step: 1 } };
+      await resolveQuestion('zzz', candidates, { match, threshold, context });
+      expect(match).toHaveBeenCalledWith('zzz', candidates, context);
+    });
+
+    it('asks match first when there is history, even if keywords are confident', async () => {
+      const match = vi.fn().mockResolvedValue('invoices');
+      const res = await resolveQuestion('add vendor', candidates, { match, threshold, context: followUp });
+      expect(res).toEqual({ kind: 'results', results: [invoices], source: 'match' });
+      expect(match).toHaveBeenCalledOnce();
+    });
+
+    it('falls back to confident keyword results when the follow-up match returns null', async () => {
+      const match = vi.fn().mockResolvedValue(null);
+      const res = await resolveQuestion('add vendor', candidates, { match, threshold, context: followUp });
+      expect(res).toEqual({ kind: 'results', source: 'keyword', results: [addVendor] });
+    });
+
+    it('falls back to weak keyword suggestions when the follow-up match returns an unknown id', async () => {
+      const match = vi.fn().mockResolvedValue('nope');
+      const res = await resolveQuestion('vendor billing thing', candidates, { match, threshold: 0.99, context: followUp });
+      expect(res).toEqual({ kind: 'none', suggestions: [addVendor, invoices] });
+      expect(match).toHaveBeenCalledOnce();
+    });
+
+    it('never asks match for a why question, even with history', async () => {
+      const match = vi.fn();
+      expect(await resolveQuestion('Why is Send disabled?', candidates, { match, threshold, context: followUp })).toEqual({ kind: 'why' });
+      expect(match).not.toHaveBeenCalled();
+    });
+  });
 });
