@@ -483,6 +483,31 @@ describe('covered steps', () => {
     expect(buttonsByText('Retry')).toHaveLength(0);
   });
 
+  it('leaves focus in the open layer and only announces the message', async () => {
+    setPath('/vendors');
+    covered();
+    const layer = document.createElement('div');
+    const field = document.createElement('input');
+    layer.appendChild(field);
+    document.body.appendChild(layer);
+    field.focus();
+    await init();
+    await KnowTheWay.start('add-vendor');
+    await flush();
+    expect(document.activeElement).toBe(field);
+    expect(q('.ktw-panel').hidden).toBe(false);
+    expect(q('.ktw-live').textContent).toBe("Close what's open on top first");
+  });
+
+  it('focuses Exit when nothing on the page has focus', async () => {
+    setPath('/vendors');
+    covered();
+    await init();
+    await KnowTheWay.start('add-vendor');
+    await flush();
+    expect(widget().activeElement).toBe(buttonsByText('Exit')[0]);
+  });
+
   it('only announces "Close this first" when a close control is highlighted', async () => {
     setPath('/vendors');
     covered();

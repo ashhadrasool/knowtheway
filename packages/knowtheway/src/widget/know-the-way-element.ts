@@ -279,7 +279,9 @@ class KnowTheWayElement extends Base {
       this.runnerMessage = true;
       this.announce(text);
       this.openPanel(false);
-      this.message.querySelector('button')?.focus();
+      // focus in the open layer stays there: its own keys (Escape) and focus trap must keep working
+      const focused = document.activeElement;
+      if (!focused || focused === document.body || focused === this) this.message.querySelector('button')?.focus();
     } else if (event.type === 'blocked') {
       if (event.dismiss) {
         if (this.runnerMessage) this.closePanel(false);
@@ -294,7 +296,9 @@ class KnowTheWayElement extends Base {
       this.runnerMessage = true;
       this.announce(text);
       this.openPanel(false);
-      this.message.querySelector('button')?.focus();
+      // focus in the open layer stays there: its own keys (Escape) and focus trap must keep working
+      const focused = document.activeElement;
+      if (!focused || focused === document.body || focused === this) this.message.querySelector('button')?.focus();
     } else if (event.type === 'ended') {
       this.clearRunnerMessage();
     } else if (host) {
