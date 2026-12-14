@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { findVisibleTarget, waitForTarget } from '../../src/engine/wait-for';
+import {
+  findBlockedTarget,
+  findDismiss,
+  findVisibleTarget,
+  isReachable,
+  reachableGuideIds,
+  waitForReachable,
+  waitForTarget,
+} from '../../src/engine/wait-for';
 
 function makeTarget(id: string, tag = 'button'): HTMLElement {
   const el = document.createElement(tag);
@@ -96,5 +104,121 @@ describe('wait-for', () => {
     await promise;
     expect(disconnect).toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('reachability', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  function layer(attrs: Record<string, string> = {}): HTMLElement {
+    const div = document.createElement('div');
+    for (const [k, v] of Object.entries(attrs)) div.setAttribute(k, v);
+    document.body.appendChild(div);
+    return div;
+  }
+
+  it('treats a target inside an inert subtree as blocked, not reachable', () => {
+    const page = layer({ inert: '' });
+    const el = makeTarget('save');
+    page.appendChild(el);
+    expect(isReachable(el)).toBe(false);
+    expect(findVisibleTarget('save')).toBeNull();
+    expect(findBlockedTarget('save')).toBe(el);
+  });
+
+  it('treats a target under a body child with aria-hidden="true" as blocked', () => {
+    const page = layer({ 'aria-hidden': 'true' });
+    const wrapper = document.createElement('section');
+    page.appendChild(wrapper);
+    const el = makeTarget('save');
+    wrapper.appendChild(el);
+    expect(isReachable(el)).toBe(false);
+  });
+
+  it("ignores the target's own aria-hidden, common on icons", () => {
+    const page = layer();
+    const icon = makeTarget('more', 'mat-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    page.appendChild(icon);
+    expect(isReachable(icon)).toBe(true);
+  });
+
+  it('treats targets outside the topmost open modal dialog as blocked', () => {
+    const outside = makeTarget('outside');
+    layer().appendChild(outside);
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('open', '');
+    dialog.matches = ((sel: string) => sel === ':modal' || Element.prototype.matches.call(dialog, sel)) as typeof dialog.matches;
+    const inside = makeTarget('inside');
+    dialog.appendChild(inside);
+    document.body.appendChild(dialog);
+    expect(isReachable(outside)).toBe(false);
+    expect(isReachable(inside)).toBe(true);
+  });
+
+  it('prefers a reachable match over a blocked one', () => {
+    const blocked = makeTarget('save');
+    layer({ inert: '' }).appendChild(blocked);
+    const open = makeTarget('save');
+    layer().appendChild(open);
+    expect(findVisibleTarget('save')).toBe(open);
+  });
+
+  it('picks the last reachable dismiss control', () => {
+    const first = makeTarget('close-a');
+    first.setAttribute('data-guide-dismiss', '');
+    layer().appendChild(first);
+    const covered = makeTarget('close-b');
+    covered.setAttribute('data-guide-dismiss', '');
+    layer({ inert: '' }).appendChild(covered);
+    const last = document.createElement('button');
+    last.setAttribute('data-guide-dismiss', '');
+    last.getClientRects = () => [{}] as unknown as DOMRectList;
+    layer().appendChild(last);
+    expect(findDismiss()).toBe(last);
+    last.remove();
+    expect(findDismiss()).toBe(first);
+  });
+
+  it('lists reachable guide ids once each, in order, up to a limit', () => {
+    const page = layer();
+    for (const id of ['a', 'b', 'a', 'c', 'd']) page.appendChild(makeTarget(id));
+    layer({ inert: '' }).appendChild(makeTarget('hidden'));
+    expect(reachableGuideIds(10)).toEqual(['a', 'b', 'c', 'd']);
+    expect(reachableGuideIds(2)).toEqual(['a', 'b']);
+  });
+
+  describe('waiting', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('resolves a blocked target at once instead of waiting for the timeout', async () => {
+      const el = makeTarget('save');
+      layer({ inert: '' }).appendChild(el);
+      await expect(waitForTarget('save', 1000)).resolves.toBe(el);
+    });
+
+    it('waitForReachable resolves when the inert layer is lifted', async () => {
+      const page = layer({ inert: '' });
+      const el = makeTarget('save');
+      page.appendChild(el);
+      const wait = waitForReachable('save');
+      page.removeAttribute('inert');
+      await expect(wait.promise).resolves.toBe(el);
+    });
+
+    it('waitForReachable never resolves after cancel', async () => {
+      const page = layer({ inert: '' });
+      page.appendChild(makeTarget('save'));
+      const wait = waitForReachable('save');
+      const done = vi.fn();
+      void wait.promise.then(done);
+      wait.cancel();
+      page.removeAttribute('inert');
+      await vi.advanceTimersByTimeAsync(10);
+      expect(done).not.toHaveBeenCalled();
+    });
   });
 });
