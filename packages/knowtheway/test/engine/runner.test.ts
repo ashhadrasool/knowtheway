@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Highlighter, PopoverSpec } from '../../src/engine/highlighter';
 import { loadResumableRun } from '../../src/engine/run-store';
+import { LAYER_CHECK_MS } from '../../src/engine/layer-observer';
 import { GuideRunner, type RunnerEvent } from '../../src/engine/runner';
 import type { Guide } from '../../src/types';
 
@@ -579,6 +580,24 @@ describe('GuideRunner with a covering layer', () => {
     expect(events[events.length - 1]).toEqual({ type: 'step', guideId: 'single', index: 0 });
   });
 
+  it('shows the step when the layer closes in the middle of constant page changes', async () => {
+    const { page, target } = coveredPage();
+    const { panel } = overlay();
+    const ticker = document.createElement('div');
+    document.body.appendChild(ticker);
+    const { runner, events, shows } = setup();
+    await runner.start(single);
+    let n = 0;
+    const animation = setInterval(() => (ticker.style.width = `${n++}px`), 5);
+    await wait(30);
+    panel.remove();
+    page.removeAttribute('inert');
+    await wait(LAYER_CHECK_MS + 30);
+    clearInterval(animation);
+    expect(shows[shows.length - 1]?.el).toBe(target);
+    expect(events[events.length - 1]).toEqual({ type: 'step', guideId: 'single', index: 0 });
+  });
+
   it('reports blocked without a dismiss control and hides the highlight', async () => {
     coveredPage();
     const { runner, events, highlighter } = setup();
@@ -646,5 +665,142 @@ describe('GuideRunner with a covering layer', () => {
     const { runner, events } = setup('/', 20);
     await runner.start(single);
     expect(events[events.length - 1]).toEqual({ type: 'missing', guideId: 'single', index: 0 });
+  });
+});
+
+describe('GuideRunner with optional steps', () => {
+  const removeTag: Guide = {
+    id: 'remove-tag',
+    title: 'Remove a tag',
+    steps: [
+      { path: '/vendors', target: 'list-tab', text: 'Open the List tab', advanceOn: 'click', optional: true },
+      { target: 'row-menu', text: 'Open the row menu', advanceOn: 'click' },
+      { target: 'remove-tag', text: 'Click Remove tag', advanceOn: 'click' },
+    ],
+  };
+
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
+  it('skips an optional step when the next step\'s control is already usable', async () => {
+    const t = setup('/vendors');
+    addTarget('list-tab');
+    const menu = addTarget('row-menu');
+    await t.runner.start(removeTag);
+    expect(t.runner.active).toEqual({ guideId: 'remove-tag', index: 1 });
+    expect(t.shows.map((s) => s.el)).toEqual([menu]);
+    expect(t.events).toEqual([{ type: 'step', guideId: 'remove-tag', index: 1 }]);
+  });
+
+  it('shows an optional step when the next control is not there, and advances on its click', async () => {
+    const t = setup('/vendors', 1000);
+    const tab = addTarget('list-tab');
+    await t.runner.start(removeTag);
+    expect(t.lastSpec()).toMatchObject({ index: 0 });
+    expect(t.shows[0]?.el).toBe(tab);
+
+    const menu = addTarget('row-menu');
+    tab.click();
+    await flush();
+    await flush();
+    expect(t.runner.active).toEqual({ guideId: 'remove-tag', index: 1 });
+    expect(t.shows[t.shows.length - 1]?.el).toBe(menu);
+  });
+
+  it('moves on from a shown optional step as soon as the next control becomes usable', async () => {
+    const t = setup('/vendors', 1000);
+    addTarget('list-tab');
+    await t.runner.start(removeTag);
+    expect(t.runner.active).toEqual({ guideId: 'remove-tag', index: 0 });
+
+    addTarget('row-menu');
+    await flush();
+    await flush();
+    expect(t.runner.active).toEqual({ guideId: 'remove-tag', index: 1 });
+  });
+
+  it('does not skip when the next control is covered by a layer', async () => {
+    const t = setup('/vendors', 1000);
+    const tab = addTarget('list-tab');
+    const covered = document.createElement('div');
+    covered.setAttribute('inert', '');
+    covered.appendChild(makeTarget('row-menu'));
+    document.body.appendChild(covered);
+    await t.runner.start(removeTag);
+    expect(t.runner.active).toEqual({ guideId: 'remove-tag', index: 0 });
+    expect(t.shows[0]?.el).toBe(tab);
+  });
+
+  it('navigates to the optional step\'s path before deciding to skip it', async () => {
+    const t = setup('/dashboard', 1000);
+    t.navigate.mockImplementation((to: string) => {
+      t.setPath(to);
+      addTarget('list-tab');
+      addTarget('row-menu');
+    });
+    await t.runner.start(removeTag);
+    expect(t.navigate).toHaveBeenCalledWith('/vendors');
+    expect(t.runner.active).toEqual({ guideId: 'remove-tag', index: 1 });
+    expect(t.events).toEqual([{ type: 'step', guideId: 'remove-tag', index: 1 }]);
+  });
+
+  it('skips an optional step whose own control never shows when the next one appears', async () => {
+    const t = setup('/vendors', 1000);
+    const started = t.runner.start(removeTag);
+    await wait(20);
+    addTarget('row-menu');
+    await started;
+    expect(t.runner.active).toEqual({ guideId: 'remove-tag', index: 1 });
+    expect(t.events).toEqual([{ type: 'step', guideId: 'remove-tag', index: 1 }]);
+  });
+
+  it('reports the optional step as missing when neither control shows', async () => {
+    const t = setup('/vendors', 30);
+    await t.runner.start(removeTag);
+    expect(t.events).toEqual([{ type: 'missing', guideId: 'remove-tag', index: 0 }]);
+  });
+
+  it('shows an optional last step, since there is nothing to skip to', async () => {
+    const t = setup('/vendors');
+    const done = addTarget('done');
+    const guide: Guide = { id: 'g', title: 'G', steps: [{ target: 'done', text: 'Done', advanceOn: 'next', optional: true }] };
+    await t.runner.start(guide);
+    expect(t.shows[0]?.el).toBe(done);
+  });
+
+  it('back passes over an optional step that would be skipped', async () => {
+    const t = setup('/vendors');
+    addTarget('open');
+    addTarget('list-tab');
+    addTarget('row-menu');
+    const guide: Guide = {
+      id: 'g',
+      title: 'G',
+      steps: [
+        { target: 'open', text: 'Open', advanceOn: 'next' },
+        { target: 'list-tab', text: 'Open the List tab', advanceOn: 'click', optional: true },
+        { target: 'row-menu', text: 'Open the row menu', advanceOn: 'next' },
+      ],
+    };
+    await t.runner.start(guide);
+    await t.runner.next();
+    expect(t.runner.active).toEqual({ guideId: 'g', index: 2 });
+    await t.runner.back();
+    expect(t.runner.active).toEqual({ guideId: 'g', index: 0 });
+  });
+
+  it('back stays put when the only earlier step would be skipped', async () => {
+    const t = setup('/vendors');
+    addTarget('list-tab');
+    addTarget('row-menu');
+    await t.runner.start(removeTag);
+    expect(t.lastSpec().showBack).toBe(false);
+    const shown = t.shows.length;
+    await t.runner.back();
+    expect(t.runner.active).toEqual({ guideId: 'remove-tag', index: 1 });
+    expect(t.shows).toHaveLength(shown);
   });
 });

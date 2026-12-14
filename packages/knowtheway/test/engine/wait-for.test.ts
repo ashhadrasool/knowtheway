@@ -190,6 +190,26 @@ describe('reachability', () => {
     expect(reachableGuideIds(2)).toEqual(['a', 'b']);
   });
 
+  it('looks for the open modal dialog once per listing, not once per control', () => {
+    const page = layer();
+    for (const id of ['a', 'b', 'c', 'd', 'e']) page.appendChild(makeTarget(id));
+    const spy = vi.spyOn(document, 'querySelectorAll');
+    reachableGuideIds(50);
+    const dialogLookups = spy.mock.calls.filter(([selector]) => selector === 'dialog[open]').length;
+    spy.mockRestore();
+    expect(dialogLookups).toBe(1);
+  });
+
+  it('skips the style lookup for controls an inert layer already covers', () => {
+    const covered = layer({ inert: '' });
+    for (const id of ['x', 'y', 'z']) covered.appendChild(makeTarget(id));
+    const spy = vi.spyOn(window, 'getComputedStyle');
+    expect(reachableGuideIds(50)).toEqual([]);
+    const calls = spy.mock.calls.length;
+    spy.mockRestore();
+    expect(calls).toBe(0);
+  });
+
   describe('waiting', () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());

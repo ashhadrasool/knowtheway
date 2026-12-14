@@ -3,6 +3,7 @@ import type { Guide, Step } from '../types';
 import { uiText, type UiText } from '../widget/strings';
 import type { Highlighter, PopoverSpec } from './highlighter';
 import { clearRun, saveRun } from './run-store';
+import { observeLayers } from './layer-observer';
 import { findBlockedTarget, findDismiss, findVisibleTarget, isReachable, waitForReachable, waitForTarget } from './wait-for';
 
 export type RunnerEvent =
@@ -58,7 +59,10 @@ export class GuideRunner {
   }
 
   async back(): Promise<void> {
-    if (this.guide && this.index > 0) await this.go(this.index - 1);
+    const guide = this.guide;
+    if (!guide) return;
+    const index = this.backIndex(guide, this.index);
+    if (index >= 0) await this.go(index);
   }
 
   async retry(): Promise<void> {
@@ -152,8 +156,17 @@ export class GuideRunner {
       if (run !== this.generation) return;
     }
 
-    const el = await waitForTarget(step.target, this.deps.timeoutMs);
+    if (this.canSkip(guide, index)) {
+      await this.go(index + 1);
+      return;
+    }
+
+    const el = await this.waitForStep(guide, index);
     if (run !== this.generation) return;
+    if (el === 'skip') {
+      await this.go(index + 1);
+      return;
+    }
     this.inFlight = 0;
     if (!el) {
       this.deps.highlighter.hide();
@@ -172,6 +185,32 @@ export class GuideRunner {
       return;
     }
     this.show(guide, index, run, el);
+  }
+
+  /** An optional step is skipped when the next step's control is already usable: the user is past it. */
+  private canSkip(guide: Guide, index: number): boolean {
+    const next = guide.steps[index + 1];
+    return guide.steps[index]?.optional === true && next !== undefined && findVisibleTarget(next.target) !== null;
+  }
+
+  /** The step Back goes to: the nearest earlier one that would not be skipped, or -1. */
+  private backIndex(guide: Guide, index: number): number {
+    let back = index - 1;
+    while (back >= 0 && this.canSkip(guide, back)) back--;
+    return back;
+  }
+
+  /** The step's control, or 'skip' for an optional step whose next control becomes usable first. */
+  private async waitForStep(guide: Guide, index: number): Promise<HTMLElement | 'skip' | null> {
+    const step = guide.steps[index] as Step;
+    const next = guide.steps[index + 1];
+    if (!step.optional || !next) return waitForTarget(step.target, this.deps.timeoutMs);
+    const nextReady = waitForReachable(next.target);
+    try {
+      return await Promise.race([waitForTarget(step.target, this.deps.timeoutMs), nextReady.promise.then(() => 'skip' as const)]);
+    } finally {
+      nextReady.cancel();
+    }
   }
 
   /**
@@ -208,7 +247,7 @@ export class GuideRunner {
         index,
         total: guide.steps.length,
         showNext: false,
-        showBack: index > 0,
+        showBack: this.backIndex(guide, index) >= 0,
         labels: this.popoverLabels(index, guide.steps.length),
         onNext: () => undefined,
         onBack: () => {
@@ -218,16 +257,15 @@ export class GuideRunner {
       });
       this.deps.onEvent({ type: 'blocked', guideId: guide.id, index, dismiss: true });
     };
-    const observer = new MutationObserver(point);
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    const stopWatching = observeLayers(point);
     const wait = waitForReachable(step.target);
     this.cleanups.push(() => {
-      observer.disconnect();
+      stopWatching();
       wait.cancel();
     });
     point();
     const outcome = await Promise.race([wait.promise, gone]);
-    observer.disconnect();
+    stopWatching();
     wait.cancel();
     if (run !== this.generation) return null;
     this.blocked = false;
@@ -245,7 +283,7 @@ export class GuideRunner {
       index,
       total: guide.steps.length,
       showNext: step.advanceOn === 'next',
-      showBack: index > 0,
+      showBack: this.backIndex(guide, index) >= 0,
       labels: this.popoverLabels(index, guide.steps.length),
       onNext: ifCurrent(() => void this.next()),
       onBack: ifCurrent(() => void this.back()),
@@ -254,6 +292,9 @@ export class GuideRunner {
     });
     this.deps.onEvent({ type: 'step', guideId: guide.id, index });
     this.armAdvance(guide, index, el, ifCurrent(() => void this.next()));
+    const next = guide.steps[index + 1];
+    // the user may get past an optional step another way, such as a link elsewhere on the page
+    if (step.optional && next) this.watchFor(next.target, ifCurrent(() => void this.next()));
   }
 
   private popoverLabels(index: number, total: number): PopoverSpec['labels'] {

@@ -241,3 +241,35 @@ test('answers a follow-up in another tab from a question asked in the first', as
   await page.locator('.ktw-launcher').click();
   await expect(page.locator('.ktw-start-over')).toBeHidden();
 });
+
+test('drags the widget to the top left, opens the panel inside the window there and keeps the place after a reload', async ({ page }) => {
+  await openApp(page);
+  const launcher = page.locator('.ktw-launcher');
+  const start = await launcher.boundingBox();
+  if (!start) throw new Error('launcher has no box');
+
+  await page.mouse.move(start.x + 24, start.y + 24);
+  await page.mouse.down();
+  await page.mouse.move(200, 150, { steps: 8 });
+  await page.mouse.up();
+
+  const moved = await launcher.boundingBox();
+  expect(moved?.x).toBeCloseTo(176, 0);
+  expect(moved?.y).toBeCloseTo(126, 0);
+  await expect(page.locator('.ktw-panel')).toBeHidden();
+
+  await launcher.click();
+  const panel = await page.locator('.ktw-panel').boundingBox();
+  const viewport = page.viewportSize();
+  if (!panel || !viewport || !moved) throw new Error('missing boxes');
+  expect(panel.y).toBeGreaterThan(moved.y);
+  expect(panel.x).toBeCloseTo(moved.x, 0);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(viewport.width);
+  expect(panel.y + panel.height).toBeLessThanOrEqual(viewport.height);
+
+  await page.reload();
+  await expect(launcher).toBeEnabled();
+  const after = await launcher.boundingBox();
+  expect(after?.x).toBeCloseTo(176, 0);
+  expect(after?.y).toBeCloseTo(126, 0);
+});

@@ -43,7 +43,8 @@
         "text": { "type": "string", "minLength": 1 },
         "advanceOn": { "type": "string", "pattern": "^(click|next|appear:.+)$" },
         "requires": { "type": "string", "minLength": 1 },
-        "testSkipClick": { "type": "boolean" }
+        "testSkipClick": { "type": "boolean" },
+        "optional": { "type": "boolean", "description": "Skip this step when the next step's control is already usable." }
       },
       "additionalProperties": false
     },

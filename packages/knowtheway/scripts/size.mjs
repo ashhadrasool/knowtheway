@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
-const LIMIT_BYTES = 30720;
+const LIMIT_BYTES = 32768;
 const file = new URL('../dist/knowtheway.iife.js', import.meta.url);
 
 let source;

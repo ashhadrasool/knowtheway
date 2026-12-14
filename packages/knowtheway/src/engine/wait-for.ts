@@ -1,3 +1,5 @@
+import { observeLayers } from './layer-observer';
+
 function escapeId(id: string): string {
   if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return CSS.escape(id);
   return id.replace(/["\\]/g, '\\$&');
@@ -43,12 +45,17 @@ function bodyChildOf(el: Element): Element | null {
  * The element's own aria-hidden (common on icons) does not count.
  */
 export function isReachable(el: HTMLElement): boolean {
-  if (!isVisible(el)) return false;
+  return reachableUnder(el, topModal());
+}
+
+// Layer checks run first: they are cheap, and a covered control then needs no style lookup.
+function reachableUnder(el: HTMLElement, modal: Element | null): boolean {
+  if (!el.isConnected) return false;
   if (el.closest('[inert]')) return false;
   const region = bodyChildOf(el);
   if (region && region !== el && region.getAttribute('aria-hidden') === 'true') return false;
-  const modal = topModal();
-  return !modal || modal.contains(el);
+  if (modal && !modal.contains(el)) return false;
+  return isVisible(el);
 }
 
 function candidates(id: string, root: ParentNode): NodeListOf<HTMLElement> {
@@ -83,13 +90,14 @@ export function findDismiss(root: ParentNode = document): HTMLElement | null {
 
 /** Ids of the labeled controls the user can reach now, once each, in document order. */
 export function reachableGuideIds(limit: number, root: ParentNode = document): string[] {
-  const ids: string[] = [];
+  const ids = new Set<string>();
+  const modal = topModal();
   for (const el of root.querySelectorAll<HTMLElement>('[data-guide]')) {
-    if (ids.length >= limit) break;
+    if (ids.size >= limit) break;
     const id = el.getAttribute('data-guide');
-    if (id && !ids.includes(id) && isReachable(el)) ids.push(id);
+    if (id && !ids.has(id) && reachableUnder(el, modal)) ids.add(id);
   }
-  return ids;
+  return [...ids];
 }
 
 function present(id: string, root: ParentNode): HTMLElement | null {
@@ -126,26 +134,25 @@ export function waitForTarget(
 
 /** Resolves once the target is reachable; no timeout. After `cancel()` it never resolves. */
 export function waitForReachable(id: string, root: ParentNode = document): { promise: Promise<HTMLElement>; cancel(): void } {
-  let observer: MutationObserver | undefined;
+  let stop: (() => void) | undefined;
   let cancelled = false;
   const promise = new Promise<HTMLElement>((resolve) => {
     const check = (): boolean => {
       if (cancelled) return true;
       const found = findVisibleTarget(id, root);
       if (!found) return false;
-      observer?.disconnect();
+      stop?.();
       resolve(found);
       return true;
     };
     if (check()) return;
-    observer = new MutationObserver(() => void check());
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    stop = observeLayers(() => void check());
   });
   return {
     promise,
     cancel: () => {
       cancelled = true;
-      observer?.disconnect();
+      stop?.();
     },
   };
 }

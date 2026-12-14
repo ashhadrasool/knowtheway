@@ -5,12 +5,15 @@ import { uiText } from './strings';
 import { raiseToTopLayer } from '../dom/top-layer';
 import { PANEL_CSS } from './styles';
 import { listen, speechRecognitionCtor } from './voice';
+import { POSITION_KEY, type Point, clampToViewport, loadPosition, savePosition } from './position';
 
 /** What the element needs from an initialized KnowTheWay instance. */
 export interface WidgetHost {
   t?: (key: string) => string;
   /** Whether the mic button may show (it also needs browser support). */
   voice?: boolean;
+  /** Whether the user may drag the button to another place. */
+  movable?: boolean;
   search(query: string): Promise<Resolution>;
   /** Whether there are earlier questions to start over from. */
   hasHistory(): boolean;
@@ -100,6 +103,21 @@ const MIC_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
   '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 
+/** How far the pointer must travel before a press on the button becomes a drag. */
+const DRAG_THRESHOLD = 4;
+/** How far one Alt+arrow key press moves the widget. */
+const KEY_STEP = 16;
+/** Gap between the panel and the window edge. */
+const PANEL_MARGIN = 8;
+/** The panel's distance from the widget's near edge, as set in the styles. */
+const PANEL_OFFSET = 60;
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+
 const VOICE_ERRORS: Record<string, string> = {
   'not-allowed': 'ktw.voice.denied',
   'service-not-allowed': 'ktw.voice.denied',
@@ -132,6 +150,11 @@ class KnowTheWayElement extends Base {
     if (e.target !== this && (e as ToggleEvent).newState === 'open') raiseToTopLayer(this);
   };
   private runnerMessage = false;
+  /** Where the user put the widget, before it is kept inside the window; null when it sits where the page put it. */
+  private placed: Point | null = null;
+  private drag: { id: number; x: number; y: number; from: Point; moved: boolean } | null = null;
+  /** A drag just ended on the button: the click the browser sends after it must not open the panel. */
+  private dragEnded = false;
 
   constructor() {
     super();
@@ -150,7 +173,19 @@ class KnowTheWayElement extends Base {
     this.panel.append(searchRow, this.whyButton, this.startOverButton, this.message, this.results);
     this.root.append(style, this.launcher, this.panel, this.live);
 
-    this.launcher.addEventListener('click', () => (this.panel.hidden ? this.openPanel() : this.closePanel(true)));
+    this.launcher.addEventListener('click', () => {
+      if (this.dragEnded) {
+        this.dragEnded = false;
+        return;
+      }
+      if (this.panel.hidden) this.openPanel();
+      else this.closePanel(true);
+    });
+    this.launcher.addEventListener('pointerdown', this.onDragStart);
+    this.launcher.addEventListener('pointermove', this.onDragMove);
+    this.launcher.addEventListener('pointerup', this.onDragEnd);
+    this.launcher.addEventListener('pointercancel', this.onDragEnd);
+    this.launcher.addEventListener('keydown', this.onMoveKey);
     this.input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') void this.search(this.input.value);
     });
@@ -174,12 +209,14 @@ class KnowTheWayElement extends Base {
     // Stay clickable above popover overlays the host opens later (menus, dialogs).
     document.addEventListener('toggle', this.onPageToggle, true);
     window.addEventListener('storage', this.onStorage);
+    window.addEventListener('resize', this.onResize);
     raiseToTopLayer(this);
   }
 
   disconnectedCallback(): void {
     document.removeEventListener('toggle', this.onPageToggle, true);
     window.removeEventListener('storage', this.onStorage);
+    window.removeEventListener('resize', this.onResize);
     mounted.delete(this);
     this.stopWhy();
     this.stopVoice();
@@ -250,6 +287,7 @@ class KnowTheWayElement extends Base {
     this.startOverButton.textContent = this.s('ktw.history.clear');
     this.syncStartOver();
     this.mic.hidden = !(host?.voice && speechRecognitionCtor());
+    this.syncPosition();
     this.setMicState();
     if (!ready) {
       this.stopWhy();
@@ -353,9 +391,103 @@ class KnowTheWayElement extends Base {
     this.message.replaceChildren(...nodes);
   }
 
-  // another tab of the site asked a question or started over: the history is shared
+  // another tab of the site asked a question, started over or moved the widget: both are shared
   private readonly onStorage = (e: StorageEvent): void => {
     if (e.key === null || e.key === HISTORY_KEY) this.syncStartOver();
+    if (e.key === null || e.key === POSITION_KEY) this.syncPosition();
+  };
+
+  private movable(): boolean {
+    return host?.movable === true;
+  }
+
+  /** Puts the widget where the user last moved it, or back where the page put it. */
+  private syncPosition(): void {
+    const saved = this.movable() ? loadPosition() : null;
+    if (saved) this.place(saved);
+    else this.unplace();
+  }
+
+  private size(): { width: number; height: number } {
+    const rect = this.getBoundingClientRect();
+    // the panel is positioned absolutely, so the widget's own box is the button
+    return { width: rect.width || 48, height: rect.height || 48 };
+  }
+
+  /** Moves the widget to a point, kept inside the window, and opens the panel toward the larger free space. */
+  private place(point: Point): void {
+    this.placed = point;
+    const { width, height } = this.size();
+    const { left, top } = clampToViewport(point, width, height);
+    this.style.left = `${left}px`;
+    this.style.top = `${top}px`;
+    this.style.right = 'auto';
+    this.style.bottom = 'auto';
+    const below = top + height / 2 < window.innerHeight / 2;
+    this.setAttribute('data-ktw-panel-x', left + width / 2 < window.innerWidth / 2 ? 'right' : 'left');
+    this.setAttribute('data-ktw-panel-y', below ? 'below' : 'above');
+    const room = below ? window.innerHeight - top - PANEL_OFFSET : top + height - PANEL_OFFSET;
+    this.style.setProperty('--_panel-max', `${Math.max(120, room - PANEL_MARGIN)}px`);
+  }
+
+  private unplace(): void {
+    if (!this.placed) return;
+    this.placed = null;
+    for (const prop of ['left', 'top', 'right', 'bottom', '--_panel-max']) this.style.removeProperty(prop);
+    this.removeAttribute('data-ktw-panel-x');
+    this.removeAttribute('data-ktw-panel-y');
+  }
+
+  private currentPoint(): Point {
+    const rect = this.getBoundingClientRect();
+    return { left: rect.left, top: rect.top };
+  }
+
+  private readonly onResize = (): void => {
+    if (this.placed) this.place(this.placed);
+  };
+
+  private readonly onDragStart = (e: PointerEvent): void => {
+    this.dragEnded = false;
+    if (!this.movable() || e.button !== 0 || this.launcher.disabled) return;
+    this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: this.currentPoint(), moved: false };
+    try {
+      this.launcher.setPointerCapture(e.pointerId);
+    } catch {
+      // the pointer is already gone: moves outside the button are missed, the drag still works over it
+    }
+  };
+
+  private readonly onDragMove = (e: PointerEvent): void => {
+    const drag = this.drag;
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    drag.moved = true;
+    const { width, height } = this.size();
+    this.place(clampToViewport({ left: drag.from.left + dx, top: drag.from.top + dy }, width, height));
+  };
+
+  private readonly onDragEnd = (e: PointerEvent): void => {
+    const drag = this.drag;
+    if (!drag || e.pointerId !== drag.id) return;
+    this.drag = null;
+    if (!drag.moved || !this.placed) return;
+    this.dragEnded = e.type === 'pointerup';
+    savePosition(this.placed);
+  };
+
+  /** Alt+arrow keys move the widget for keyboard users. */
+  private readonly onMoveKey = (e: KeyboardEvent): void => {
+    const arrow = ARROWS[e.key];
+    if (!arrow || !e.altKey || !this.movable()) return;
+    e.preventDefault();
+    const from = this.currentPoint();
+    const { width, height } = this.size();
+    const point = clampToViewport({ left: from.left + arrow[0] * KEY_STEP, top: from.top + arrow[1] * KEY_STEP }, width, height);
+    this.place(point);
+    savePosition(point);
   };
 
   private setSearching(searching: boolean): void {

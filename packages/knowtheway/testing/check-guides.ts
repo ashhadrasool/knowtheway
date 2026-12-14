@@ -101,6 +101,18 @@ class GuideChecker {
     return element;
   }
 
+  /** For an optional step: true when the next step's target shows first, so the step is skipped. */
+  private async nextShowsFirst(step: Step, next: Step): Promise<boolean> {
+    const own = this.page.locator(selectorFor(step.target)).filter({ visible: true });
+    const after = this.page.locator(selectorFor(next.target)).filter({ visible: true });
+    try {
+      await own.or(after).first().waitFor({ state: 'visible', timeout: this.timeout });
+    } catch {
+      throw new StepFailure(step.target);
+    }
+    return (await after.count()) > 0;
+  }
+
   private async click(target: string): Promise<void> {
     const element = await this.visible(target);
     try {
@@ -131,6 +143,8 @@ class GuideChecker {
       for (; index < guide.steps.length; index++) {
         const step = guide.steps[index] as Step;
         await this.ensurePath(step);
+        const next = guide.steps[index + 1];
+        if (step.optional && next && (await this.nextShowsFirst(step, next))) continue;
         await this.visible(step.target);
         const isLast = index === guide.steps.length - 1;
         if (isLast && !this.opts.clickThrough) break;
