@@ -165,6 +165,7 @@ All fields except `guides` are optional.
 | `basePath` | `string` | detected from `<base href>`, else none | Path the app is served under, such as `/app`. |
 | `allowRecord` | `boolean` | `false` | Allows the recorder. Use for development only. |
 | `voice` | `boolean` | `true` | Shows a mic button in the search box, see [Voice input](#voice-input). |
+| `movable` | `boolean` | `true` | Lets the user move the widget, see [Moving the widget](#moving-the-widget). |
 | `timeoutMs` | `number` | `10000` | How long to wait for a step's element before showing "This step isn't available right now". |
 | `matchThreshold` | `number` | `0.5` | Keyword score below which `match` is asked. |
 | `matchTimeoutMs` | `number` | `8000` | How long to wait for `match` before treating it as no answer. |
@@ -302,6 +303,16 @@ Where the browser supports speech recognition, the search box has a mic button. 
 - Firefox has no speech recognition, so the button does not show there.
 - The language is the page's `<html lang>`, else the browser's language.
 - Its text uses the keys `ktw.voice.start`, `ktw.voice.stop`, `ktw.voice.denied`, `ktw.voice.none` and `ktw.voice.error`, which you can translate through `t`.
+
+## Moving the widget
+
+The user can drag the widget's button to any place on the screen, so it never covers a control they need.
+
+- A short press still opens the panel. Only a move of a few pixels or more counts as a drag.
+- With the keyboard, focus the button and press Alt with an arrow key.
+- The place is saved in `localStorage` under `ktw:position` and is shared by all tabs of the site. It is kept inside the window when the window gets smaller.
+- The panel opens toward the side with more room.
+- Pass `movable: false` to keep the widget where your page puts it. A saved place is then ignored.
 
 ## Testing your guides
 

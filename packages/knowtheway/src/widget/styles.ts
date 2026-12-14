@@ -84,13 +84,14 @@ export const PANEL_CSS = `
 button { cursor: pointer; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
 .ktw-launcher {
+  touch-action: none;
   width: 48px; height: 48px; border: 0; border-radius: 50%;
   background: var(--_accent); color: #fff; font-size: 20px; font-weight: 600;
   box-shadow: 0 4px 12px rgba(0, 0, 0, .2);
 }
 .ktw-launcher:disabled { opacity: .5; cursor: not-allowed; }
 .ktw-panel {
-  position: absolute; bottom: 60px; right: 0; width: 320px; max-height: 70vh; overflow: auto;
+  position: absolute; bottom: 60px; right: 0; width: 320px; max-height: min(70vh, var(--_panel-max, 70vh)); overflow: auto;
   padding: 12px; border-radius: var(--_radius); background: #fff;
   box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
 }
@@ -128,6 +129,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--_accent); o
 }
 :host([position="bottom-left"]) .ktw-recorder, :host([position="top-left"]) .ktw-recorder { right: auto; left: 0; }
 :host([position="top-right"]) .ktw-recorder, :host([position="top-left"]) .ktw-recorder { bottom: auto; top: 60px; }
+:host([data-ktw-panel-x="right"]) .ktw-panel, :host([data-ktw-panel-x="right"]) .ktw-recorder { right: auto; left: 0; }
+:host([data-ktw-panel-x="left"]) .ktw-panel, :host([data-ktw-panel-x="left"]) .ktw-recorder { left: auto; right: 0; }
+:host([data-ktw-panel-y="below"]) .ktw-panel, :host([data-ktw-panel-y="below"]) .ktw-recorder { bottom: auto; top: 60px; }
+:host([data-ktw-panel-y="above"]) .ktw-panel, :host([data-ktw-panel-y="above"]) .ktw-recorder { top: auto; bottom: 60px; }
 .ktw-recorder-title { margin: 0 0 6px; font-weight: 600; }
 .ktw-recorder-json {
   max-height: 200px; margin: 0 0 8px; padding: 8px; overflow: auto; border-radius: calc(var(--_radius) / 2);

@@ -40,6 +40,8 @@ export interface KnowTheWayConfig {
   allowRecord?: boolean;
   /** Shows a mic button in the search box where the browser supports speech recognition. Default: true. */
   voice?: boolean;
+  /** Lets the user drag the button (or press Alt and an arrow key on it) to move the widget. The place is remembered. Default: true. */
+  movable?: boolean;
   timeoutMs?: number;
   matchThreshold?: number;
   matchTimeoutMs?: number;

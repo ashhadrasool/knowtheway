@@ -150,6 +150,7 @@ function createHost(inst: Instance): WidgetHost {
   return {
     t: config.t,
     voice: config.voice !== false,
+    movable: config.movable !== false,
     search: async (query) => {
       const seq = ++inst.searchSeq;
       const remember = config.history !== false;
