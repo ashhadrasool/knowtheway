@@ -170,11 +170,14 @@ function createHost(inst: Instance): WidgetHost {
       return list.flatMap((c: Candidate) => fresh.find((f) => f.id === c.id && f.kind === c.kind) ?? []);
     },
     choose: (candidate) => {
-      if (config.history !== false) markPicked(candidate.id);
+      const remember = config.history !== false;
       if (candidate.kind === 'guide') {
+        // starting exits a running guide synchronously, so its outcome lands before this pick
         startById(inst, candidate.id);
+        if (remember) markPicked(candidate.id);
         return;
       }
+      if (remember) markPicked(candidate.id);
       const page = inst.content.pages.find((p) => p.id === candidate.id);
       if (!page) return;
       const failed = (err: unknown) => warn(`navigation to "${page.path}" failed: ${errorText(err)}`);

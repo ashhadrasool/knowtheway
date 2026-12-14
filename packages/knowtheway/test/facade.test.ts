@@ -432,6 +432,20 @@ describe('KnowTheWay chat history', () => {
     ]);
   });
 
+  it('marks the earlier turn stopped when the running guide is picked again', async () => {
+    await KnowTheWay.init({ guides: CONTENT });
+    openPanel();
+    await ask('add a contact');
+    await pick('Add a contact');
+    await ask('add a contact');
+    await pick('Add a contact');
+    const turns = stored() as { picked?: string; outcome?: string }[];
+    expect(turns.map((t) => [t.picked, t.outcome])).toEqual([
+      ['add-contact', 'stopped'],
+      ['add-contact', undefined],
+    ]);
+  });
+
   it('sends an empty history and stores nothing with history: false', async () => {
     const match = vi.fn().mockResolvedValue(null);
     await KnowTheWay.init({ guides: CONTENT, match, history: false });
