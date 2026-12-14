@@ -4,12 +4,13 @@ import { validateContent } from './content/validate';
 import { attachReasonTooltips, reasonFor } from './disabled/reasons';
 import { createDriverHighlighter } from './engine/highlighter';
 import { loadResumableRun } from './engine/run-store';
+import { appendTurn, clearHistory, loadHistory, markOutcome, markPicked } from './search/history-store';
 import { GuideRunner, type RunnerEvent } from './engine/runner';
 import { Recorder } from './recorder/recorder';
 import { resolveBasePath, stripBasePath, withBasePath } from './routing/base-path';
 import { toCandidates } from './search/keyword';
-import { DEFAULT_MATCH_THRESHOLD, resolveQuestion } from './search/resolve';
-import type { Candidate, Content, Guide, KnowTheWayConfig } from './types';
+import { DEFAULT_MATCH_THRESHOLD, resolveQuestion, type Resolution } from './search/resolve';
+import type { Candidate, Content, Guide, KnowTheWayConfig, MatchContext } from './types';
 import {
   defineWidgetElement,
   emitWidgetEvent,
@@ -31,6 +32,8 @@ export type {
   Content,
   Candidate,
   KnowTheWayConfig,
+  MatchContext,
+  Turn,
 } from './types';
 
 declare const __KTW_VERSION__: string | undefined;
@@ -65,6 +68,8 @@ interface Instance {
   /** Current app-relative path: location.pathname without the base path. */
   getPath: () => string;
   running: Guide | null;
+  /** Bumped at the start of each search; only the newest search records its turn. */
+  searchSeq: number;
   cleanups: (() => void)[];
   recorder: Recorder | null;
 }
@@ -122,9 +127,16 @@ function onRunnerEvent(inst: Instance, event: RunnerEvent): void {
   } else if (event.type === 'missing' || event.type === 'paused') {
     emitWidgetEvent({ type: event.type });
   } else {
+    if (inst.config.history !== false) markOutcome(event.guideId, event.type === 'done' ? 'finished' : 'stopped');
     if (inst.running?.id === event.guideId) inst.running = null;
     emitWidgetEvent({ type: 'ended' });
   }
+}
+
+function shownIds(resolution: Resolution): string[] {
+  if (resolution.kind === 'results') return resolution.results.map((c) => c.id);
+  if (resolution.kind === 'none') return resolution.suggestions.map((c) => c.id);
+  return [];
 }
 
 function createHost(inst: Instance): WidgetHost {
@@ -132,18 +144,30 @@ function createHost(inst: Instance): WidgetHost {
   return {
     t: config.t,
     voice: config.voice !== false,
-    search: (query) =>
-      resolveQuestion(query, toCandidates(inst.content), {
+    search: async (query) => {
+      const seq = ++inst.searchSeq;
+      const remember = config.history !== false;
+      const active = runner.active;
+      const context: MatchContext = { history: remember ? loadHistory() : [], path: inst.getPath() };
+      if (active) context.activeGuide = { id: active.guideId, step: active.index };
+      const resolution = await resolveQuestion(query, toCandidates(inst.content), {
         match: config.match,
         threshold: config.matchThreshold ?? DEFAULT_MATCH_THRESHOLD,
         whyPhrases: config.whyPhrases,
         matchTimeoutMs: config.matchTimeoutMs,
-      }),
+        context,
+      });
+      if (remember && seq === inst.searchSeq) appendTurn(query, shownIds(resolution));
+      return resolution;
+    },
+    hasHistory: () => config.history !== false && loadHistory().length > 0,
+    clearHistory: () => clearHistory(),
     current: (list) => {
       const fresh = toCandidates(inst.content);
       return list.flatMap((c: Candidate) => fresh.find((f) => f.id === c.id && f.kind === c.kind) ?? []);
     },
     choose: (candidate) => {
+      if (config.history !== false) markPicked(candidate.id);
       if (candidate.kind === 'guide') {
         startById(inst, candidate.id);
         return;
@@ -208,6 +232,7 @@ export const KnowTheWay: KnowTheWayApi = {
         navigate,
         getPath,
         running: null,
+        searchSeq: 0,
         cleanups: [],
         recorder: null,
         runner: new GuideRunner({

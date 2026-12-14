@@ -11,6 +11,10 @@ export interface WidgetHost {
   /** Whether the mic button may show (it also needs browser support). */
   voice?: boolean;
   search(query: string): Promise<Resolution>;
+  /** Whether there are earlier questions to start over from. */
+  hasHistory(): boolean;
+  /** Forgets earlier questions; a paused guide is kept. */
+  clearHistory(): void;
   /** The same candidates as currently visible and translated; hidden ones are dropped. */
   current(list: Candidate[]): Candidate[];
   choose(candidate: Candidate): void;

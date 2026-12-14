@@ -13,6 +13,7 @@ import {
   q,
   resultLabels,
   setPath,
+  widget,
 } from './widget/fixtures';
 
 let highlighter: FakeHighlighter;
@@ -364,5 +365,95 @@ describe('KnowTheWay under a base path', () => {
     await KnowTheWay.init({ guides: CONTENT, timeoutMs: 10, navigate });
     await KnowTheWay.start('add-contact');
     expect(navigate).toHaveBeenCalledWith('/contacts');
+  });
+});
+
+describe('KnowTheWay chat history', () => {
+  const stored = () => JSON.parse(sessionStorage.getItem('ktw:history') ?? '{"turns":[]}').turns as unknown[];
+  const pick = async (label: string) => {
+    const button = [...widget().querySelectorAll<HTMLButtonElement>('.ktw-results button')].find((b) => b.textContent === label);
+    if (!button) throw new Error(`no result ${label}`);
+    button.click();
+    await flush();
+  };
+
+  beforeEach(() => {
+    document.body.innerHTML = '<know-the-way></know-the-way>';
+    addTarget('contact-add-btn');
+    addTarget('vendor-add-btn');
+  });
+
+  it('passes earlier questions, the path and the running guide to match', async () => {
+    const match = vi.fn().mockResolvedValue(null);
+    await KnowTheWay.init({ guides: CONTENT, match, navigate: setPath });
+    openPanel();
+    await ask('add a contact');
+    expect(match).not.toHaveBeenCalled();
+    await pick('Add a contact');
+    await ask('and then?');
+    const context = match.mock.calls[match.mock.calls.length - 1]?.[2];
+    expect(context.history).toEqual([expect.objectContaining({ question: 'add a contact', picked: 'add-contact' })]);
+    expect(context.history[0].shown).toContain('add-contact');
+    expect(context.activeGuide).toEqual({ id: 'add-contact', step: 0 });
+    expect(context.path).toBe('/contacts');
+  });
+
+  it('records a stopped outcome when the guide is exited', async () => {
+    await KnowTheWay.init({ guides: CONTENT });
+    openPanel();
+    await ask('add a contact');
+    await pick('Add a contact');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(stored()).toEqual([expect.objectContaining({ question: 'add a contact', picked: 'add-contact', outcome: 'stopped' })]);
+  });
+
+  it('records a finished outcome for a guide resumed after reload', async () => {
+    sessionStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'add a contact', shown: ['add-contact'], picked: 'add-contact' }], savedAt: Date.now() }));
+    sessionStorage.setItem('ktw:run', JSON.stringify({ guideId: 'add-contact', stepIndex: 0, savedAt: Date.now() }));
+    setPath('/contacts');
+    await KnowTheWay.init({ guides: CONTENT });
+    await flush();
+    document.querySelector<HTMLButtonElement>('[data-guide="contact-add-btn"]')?.click();
+    await flush();
+    expect(stored()).toEqual([{ question: 'add a contact', shown: ['add-contact'], picked: 'add-contact', outcome: 'finished' }]);
+  });
+
+  it('marks the first guide stopped when a second one starts', async () => {
+    await KnowTheWay.init({ guides: CONTENT });
+    openPanel();
+    await ask('add a contact');
+    await pick('Add a contact');
+    await ask('add a vendor');
+    await pick('Add a vendor');
+    const turns = stored() as { picked?: string; outcome?: string }[];
+    expect(turns.map((t) => [t.picked, t.outcome])).toEqual([
+      ['add-contact', 'stopped'],
+      ['add-vendor', undefined],
+    ]);
+  });
+
+  it('sends an empty history and stores nothing with history: false', async () => {
+    const match = vi.fn().mockResolvedValue(null);
+    await KnowTheWay.init({ guides: CONTENT, match, history: false });
+    openPanel();
+    await ask('zzz');
+    await ask('yyy');
+    expect(match.mock.calls[match.mock.calls.length - 1]?.[2].history).toEqual([]);
+    expect(sessionStorage.getItem('ktw:history')).toBeNull();
+  });
+
+  it('does not record a search that a newer one overtook', async () => {
+    let releaseFirst: (id: string | null) => void = () => undefined;
+    const match = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<string | null>((resolve) => (releaseFirst = resolve)))
+      .mockResolvedValue(null);
+    await KnowTheWay.init({ guides: CONTENT, match });
+    openPanel();
+    await ask('zzz first');
+    await ask('zzz second');
+    releaseFirst(null);
+    await flush();
+    expect((stored() as { question: string }[]).map((t) => t.question)).toEqual(['zzz second']);
   });
 });
