@@ -132,6 +132,70 @@ export function waitForTarget(
   });
 }
 
+/** Time between two checks while waiting for the page to settle. */
+export const SETTLE_CHECK_MS = 50;
+
+export interface SettleOptions {
+  /** Selector for loading indicators; the page is busy while one is on screen. */
+  busy?: string;
+  /** How long the target must keep the same box before it counts as settled. */
+  settleMs: number;
+}
+
+/** Whether a loading indicator matching `selector` is on screen. */
+export function isBusy(selector: string | undefined, root: ParentNode = document): boolean {
+  if (!selector) return false;
+  for (const el of root.querySelectorAll<HTMLElement>(selector)) {
+    if (isVisible(el)) return true;
+  }
+  return false;
+}
+
+/** The element's box as a string, to tell whether it moved. */
+export function boxOf(el: HTMLElement): string {
+  const r = el.getBoundingClientRect();
+  return `${r.x},${r.y},${r.width},${r.height}`;
+}
+
+/**
+ * Waits for the target as `waitForTarget` does, then for the page to settle: no loading indicator matching
+ * `busy` on screen, and the target in the same place for `settleMs`. A target the page replaces is found again.
+ * Gives up at `timeoutMs` in all: then it resolves with the target if one is on screen, settled or not, else null.
+ */
+export async function waitForSettled(
+  id: string,
+  timeoutMs: number,
+  options: SettleOptions,
+  root: ParentNode = document,
+): Promise<HTMLElement | null> {
+  const deadline = Date.now() + timeoutMs;
+  const first = await waitForTarget(id, timeoutMs, root);
+  if (!first || (!options.busy && options.settleMs <= 0)) return first;
+
+  return new Promise((resolve) => {
+    let lastBox = boxOf(first);
+    let still = Date.now();
+    const check = (): void => {
+      const now = Date.now();
+      const current = present(id, root);
+      const box = current ? boxOf(current) : '';
+      if (!current || box !== lastBox || isBusy(options.busy, root)) {
+        lastBox = box;
+        still = now;
+      } else if (now - still >= options.settleMs) {
+        resolve(current);
+        return;
+      }
+      if (now >= deadline) {
+        resolve(current);
+        return;
+      }
+      setTimeout(check, Math.min(SETTLE_CHECK_MS, deadline - now));
+    };
+    check();
+  });
+}
+
 /** Resolves once the target is reachable; no timeout. After `cancel()` it never resolves. */
 export function waitForReachable(id: string, root: ParentNode = document): { promise: Promise<HTMLElement>; cancel(): void } {
   let stop: (() => void) | undefined;

@@ -4,7 +4,7 @@ import { uiText, type UiText } from '../widget/strings';
 import type { Highlighter, PopoverSpec } from './highlighter';
 import { clearRun, saveRun } from './run-store';
 import { observeLayers } from './layer-observer';
-import { findBlockedTarget, findDismiss, findVisibleTarget, isReachable, waitForReachable, waitForTarget } from './wait-for';
+import { boxOf, isBusy, findBlockedTarget, findDismiss, findVisibleTarget, isReachable, waitForReachable, waitForSettled } from './wait-for';
 
 export type RunnerEvent =
   | { type: 'step'; guideId: string; index: number }
@@ -20,12 +20,22 @@ export interface RunnerDeps {
   navigate: (path: string) => void | Promise<unknown>;
   getPath: () => string;
   timeoutMs: number;
+  /** Selector for loading indicators: a step waits while one is on screen. Default: none. */
+  busy?: string;
+  /** How long a step's control must stay in place before the step shows. Default: 0. */
+  settleMs?: number;
   onEvent: (e: RunnerEvent) => void;
   /** Translates popover labels (`ktw.popover.*`). Default: English. */
   text?: UiText;
 }
 
 const APPEAR = 'appear:';
+
+/** Time between two checks that the shown control is still in place. */
+export const TRACK_MS = 150;
+
+/** How long past the settle time the previous popover may stay while the next step waits. */
+const LINGER_MS = 150;
 
 export class GuideRunner {
   private guide: Guide | null = null;
@@ -148,8 +158,8 @@ export class GuideRunner {
     this.inFlight = run;
     // saved before any navigation: a full page load must find this step, not the one before it
     saveRun({ guideId: guide.id, stepIndex: index });
-    // the previous popover must not linger while the next target loads
-    if (!findVisibleTarget(step.target)) this.deps.highlighter.hide();
+    // the previous popover must not linger while the next target loads or the page settles
+    this.hideWhileWaiting(step, run);
 
     if (step.path !== undefined && !isPattern(step.path) && !matchPath(step.path, this.deps.getPath())) {
       await this.navigateTo(step.path);
@@ -187,6 +197,21 @@ export class GuideRunner {
     this.show(guide, index, run, el);
   }
 
+  /**
+   * Hides the previous popover at once when the next target is missing or the page is loading, otherwise once
+   * the wait outlasts the settle time: a step that shows right away replaces it without a flicker.
+   */
+  private hideWhileWaiting(step: Step, run: number): void {
+    if (!findVisibleTarget(step.target) || isBusy(this.deps.busy)) {
+      this.deps.highlighter.hide();
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (run === this.generation && this.inFlight === run) this.deps.highlighter.hide();
+    }, (this.deps.settleMs ?? 0) + LINGER_MS);
+    this.cleanups.push(() => clearTimeout(timer));
+  }
+
   /** An optional step is skipped when the next step's control is already usable: the user is past it. */
   private canSkip(guide: Guide, index: number): boolean {
     const next = guide.steps[index + 1];
@@ -204,13 +229,53 @@ export class GuideRunner {
   private async waitForStep(guide: Guide, index: number): Promise<HTMLElement | 'skip' | null> {
     const step = guide.steps[index] as Step;
     const next = guide.steps[index + 1];
-    if (!step.optional || !next) return waitForTarget(step.target, this.deps.timeoutMs);
-    const nextReady = waitForReachable(next.target);
+    const target = waitForSettled(step.target, this.deps.timeoutMs, { busy: this.deps.busy, settleMs: this.deps.settleMs ?? 0 });
+    const early = this.advancedEarly(guide, index);
+    const nextReady = step.optional && next ? waitForReachable(next.target) : null;
     try {
-      return await Promise.race([waitForTarget(step.target, this.deps.timeoutMs), nextReady.promise.then(() => 'skip' as const)]);
+      return await Promise.race([
+        target,
+        ...(early ? [early.promise.then(() => 'skip' as const)] : []),
+        ...(nextReady ? [nextReady.promise.then(() => 'skip' as const)] : []),
+      ]);
     } finally {
-      nextReady.cancel();
+      early?.cancel();
+      nextReady?.cancel();
     }
+  }
+
+  /**
+   * Resolves when the user does what the step asks before it shows, while the page settles: clicks its control,
+   * or makes its `appear:` target show up (one already on screen when the wait began does not count).
+   * Saves the next step first, as an advance does. Null for steps that advance on Next.
+   */
+  private advancedEarly(guide: Guide, index: number): { promise: Promise<void>; cancel(): void } | null {
+    const step = guide.steps[index] as Step;
+    const appear = step.advanceOn.startsWith(APPEAR) ? step.advanceOn.slice(APPEAR.length) : null;
+    if (step.advanceOn !== 'click' && (appear === null || findVisibleTarget(appear))) return null;
+    let stop = (): void => undefined;
+    const promise = new Promise<void>((resolve) => {
+      const done = (): void => {
+        stop();
+        if (guide.steps[index + 1]) saveRun({ guideId: guide.id, stepIndex: index + 1 });
+        else clearRun();
+        resolve();
+      };
+      if (appear !== null) {
+        stop = observeLayers(() => {
+          if (findVisibleTarget(appear)) done();
+        });
+        return;
+      }
+      const onClick = (e: MouseEvent): void => {
+        let node = e.target instanceof Element ? e.target : null;
+        while (node && node.getAttribute('data-guide') !== step.target) node = node.parentElement;
+        if (node) done();
+      };
+      document.addEventListener('click', onClick, true);
+      stop = () => document.removeEventListener('click', onClick, true);
+    });
+    return { promise, cancel: () => stop() };
   }
 
   /**
@@ -292,9 +357,33 @@ export class GuideRunner {
     });
     this.deps.onEvent({ type: 'step', guideId: guide.id, index });
     this.armAdvance(guide, index, el, ifCurrent(() => void this.next()));
+    this.track(guide, index, run, el);
     const next = guide.steps[index + 1];
     // the user may get past an optional step another way, such as a link elsewhere on the page
     if (step.optional && next) this.watchFor(next.target, ifCurrent(() => void this.next()));
+  }
+
+  /**
+   * Keeps the highlight on the shown control: redraws it when the control moves, and shows the step again
+   * when the page replaces the control, such as a table drawn again with new rows.
+   */
+  private track(guide: Guide, index: number, run: number, el: HTMLElement): void {
+    let box = boxOf(el);
+    const timer = setInterval(() => {
+      // a click that advances the step claims the transition first
+      if (run !== this.generation || this.inFlight === run) return;
+      if (!el.isConnected) {
+        // a control gone with a route change is a pause, which onRouteChange reports
+        const anchor = this.anchorPath(guide, index);
+        if (anchor === undefined || matchPath(anchor, this.deps.getPath())) void this.go(index);
+        return;
+      }
+      const now = boxOf(el);
+      if (now === box) return;
+      box = now;
+      this.deps.highlighter.refresh?.();
+    }, TRACK_MS);
+    this.cleanups.push(() => clearInterval(timer));
   }
 
   private popoverLabels(index: number, total: number): PopoverSpec['labels'] {

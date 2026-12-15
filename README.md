@@ -167,6 +167,8 @@ All fields except `guides` are optional.
 | `voice` | `boolean` | `true` | Shows a mic button in the search box, see [Voice input](#voice-input). |
 | `movable` | `boolean` | `true` | Lets the user move the widget, see [Moving the widget](#moving-the-widget). |
 | `timeoutMs` | `number` | `10000` | How long to wait for a step's element before showing "This step isn't available right now". |
+| `busy` | `string` | `'[aria-busy="true"]'` | CSS selector for your app's loading indicators (spinners, progress bars). A step waits while one is on screen, so it does not point at a half-loaded page. After `timeoutMs` the step shows anyway. |
+| `settleMs` | `number` | `300` | How long a step's element must stay in the same place before the step shows, so tables and lists can finish loading first. `0` shows it as soon as it appears. |
 | `matchThreshold` | `number` | `0.5` | Keyword score below which `match` is asked. |
 | `matchTimeoutMs` | `number` | `8000` | How long to wait for `match` before treating it as no answer. |
 

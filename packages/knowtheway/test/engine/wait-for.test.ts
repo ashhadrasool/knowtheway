@@ -6,6 +6,7 @@ import {
   isReachable,
   reachableGuideIds,
   waitForReachable,
+  waitForSettled,
   waitForTarget,
 } from '../../src/engine/wait-for';
 
@@ -239,6 +240,119 @@ describe('reachability', () => {
       page.removeAttribute('inert');
       await vi.advanceTimersByTimeAsync(10);
       expect(done).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('waitForSettled', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    function boxAt(el: HTMLElement, box: { y: number }): void {
+      el.getBoundingClientRect = () => ({ x: 0, y: box.y, width: 10, height: 10 }) as DOMRect;
+    }
+
+    function spinner(): HTMLElement {
+      const el = document.createElement('div');
+      el.className = 'spinner';
+      el.getClientRects = () => [{}] as unknown as DOMRectList;
+      return el;
+    }
+
+    it('without busy or settle time, resolves like waitForTarget', async () => {
+      const el = makeTarget('save');
+      document.body.appendChild(el);
+      await expect(waitForSettled('save', 100, { settleMs: 0 })).resolves.toBe(el);
+    });
+
+    it('with a busy selector and no settle time, resolves at once on an idle page', async () => {
+      const el = makeTarget('save');
+      document.body.appendChild(el);
+      let result: HTMLElement | null | undefined;
+      void waitForSettled('save', 5000, { busy: '.spinner', settleMs: 0 }).then((r) => (result = r));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(result).toBe(el);
+    });
+
+    it('waits while a busy element is on screen', async () => {
+      const el = makeTarget('save');
+      const loading = spinner();
+      document.body.append(el, loading);
+      let result: HTMLElement | null | undefined;
+      void waitForSettled('save', 5000, { busy: '.spinner', settleMs: 200 }).then((r) => (result = r));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(result).toBeUndefined();
+      loading.remove();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(result).toBe(el);
+    });
+
+    it('ignores a busy element that is hidden', async () => {
+      const el = makeTarget('save');
+      const loading = spinner();
+      loading.style.display = 'none';
+      document.body.append(el, loading);
+      const promise = waitForSettled('save', 5000, { busy: '.spinner', settleMs: 200 });
+      await vi.advanceTimersByTimeAsync(300);
+      await expect(promise).resolves.toBe(el);
+    });
+
+    it('waits until the target stops moving', async () => {
+      const el = makeTarget('save');
+      const box = { y: 0 };
+      boxAt(el, box);
+      document.body.appendChild(el);
+      let result: HTMLElement | null | undefined;
+      void waitForSettled('save', 5000, { settleMs: 200 }).then((r) => (result = r));
+      for (let i = 0; i < 10; i++) {
+        box.y += 20;
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      expect(result).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(result).toBe(el);
+    });
+
+    it('returns the new element when the page replaces the target while settling', async () => {
+      const first = makeTarget('save');
+      const loading = spinner();
+      document.body.append(first, loading);
+      const promise = waitForSettled('save', 5000, { busy: '.spinner', settleMs: 200 });
+      await vi.advanceTimersByTimeAsync(100);
+      first.remove();
+      loading.remove();
+      const second = makeTarget('save');
+      document.body.appendChild(second);
+      await vi.advanceTimersByTimeAsync(400);
+      await expect(promise).resolves.toBe(second);
+    });
+
+    it('shows the target anyway when the page stays busy past the timeout', async () => {
+      const el = makeTarget('save');
+      document.body.append(el, spinner());
+      const promise = waitForSettled('save', 1000, { busy: '.spinner', settleMs: 200 });
+      await vi.advanceTimersByTimeAsync(1100);
+      await expect(promise).resolves.toBe(el);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('resolves null when the target never appears', async () => {
+      const promise = waitForSettled('missing', 500, { busy: '.spinner', settleMs: 200 });
+      await vi.advanceTimersByTimeAsync(600);
+      await expect(promise).resolves.toBeNull();
+    });
+
+    it('counts the time spent waiting for the target against the timeout', async () => {
+      document.body.appendChild(spinner());
+      const promise = waitForSettled('save', 1000, { busy: '.spinner', settleMs: 200 });
+      await vi.advanceTimersByTimeAsync(800);
+      const el = makeTarget('save');
+      document.body.appendChild(el);
+      let result: HTMLElement | null | undefined;
+      void promise.then((r) => (result = r));
+      await vi.advanceTimersByTimeAsync(150);
+      expect(result).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(150);
+      expect(result).toBe(el);
     });
   });
 });

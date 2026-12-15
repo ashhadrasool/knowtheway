@@ -43,6 +43,8 @@ export const VERSION: string =
   typeof __KTW_VERSION__ === 'string' ? __KTW_VERSION__ : '0.0.0';
 
 const DEFAULT_TIMEOUT_MS = 10000;
+const DEFAULT_BUSY = '[aria-busy="true"]';
+const DEFAULT_SETTLE_MS = 300;
 
 export interface KnowTheWayApi {
   /** Loads content and connects `<know-the-way>`. Never throws; errors are logged and returned. */
@@ -257,6 +259,8 @@ export const KnowTheWay: KnowTheWayApi = {
           navigate,
           getPath,
           timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+          busy: config.busy ?? DEFAULT_BUSY,
+          settleMs: config.settleMs ?? DEFAULT_SETTLE_MS,
           onEvent: (event) => onRunnerEvent(inst, event),
           text: (key, vars) => uiText(config.t, key, vars),
         }),

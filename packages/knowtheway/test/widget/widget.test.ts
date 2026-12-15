@@ -23,7 +23,7 @@ let highlighter: FakeHighlighter;
 let navigate: ReturnType<typeof vi.fn<(path: string) => void>>;
 
 async function init(extra: Partial<KnowTheWayConfig> = {}, guides: Content = CONTENT) {
-  return KnowTheWay.init({ guides, navigate, timeoutMs: 50, ...extra });
+  return KnowTheWay.init({ settleMs: 0, guides, navigate, timeoutMs: 50, ...extra });
 }
 
 beforeEach(() => {
