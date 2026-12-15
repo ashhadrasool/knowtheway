@@ -142,7 +142,8 @@ export interface SettleOptions {
   settleMs: number;
 }
 
-function isBusy(selector: string | undefined, root: ParentNode): boolean {
+/** Whether a loading indicator matching `selector` is on screen. */
+export function isBusy(selector: string | undefined, root: ParentNode = document): boolean {
   if (!selector) return false;
   for (const el of root.querySelectorAll<HTMLElement>(selector)) {
     if (isVisible(el)) return true;

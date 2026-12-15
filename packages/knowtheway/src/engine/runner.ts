@@ -4,7 +4,7 @@ import { uiText, type UiText } from '../widget/strings';
 import type { Highlighter, PopoverSpec } from './highlighter';
 import { clearRun, saveRun } from './run-store';
 import { observeLayers } from './layer-observer';
-import { boxOf, findBlockedTarget, findDismiss, findVisibleTarget, isReachable, waitForReachable, waitForSettled } from './wait-for';
+import { boxOf, isBusy, findBlockedTarget, findDismiss, findVisibleTarget, isReachable, waitForReachable, waitForSettled } from './wait-for';
 
 export type RunnerEvent =
   | { type: 'step'; guideId: string; index: number }
@@ -33,6 +33,9 @@ const APPEAR = 'appear:';
 
 /** Time between two checks that the shown control is still in place. */
 export const TRACK_MS = 150;
+
+/** How long past the settle time the previous popover may stay while the next step waits. */
+const LINGER_MS = 150;
 
 export class GuideRunner {
   private guide: Guide | null = null;
@@ -155,8 +158,8 @@ export class GuideRunner {
     this.inFlight = run;
     // saved before any navigation: a full page load must find this step, not the one before it
     saveRun({ guideId: guide.id, stepIndex: index });
-    // the previous popover must not linger while the next target loads
-    if (!findVisibleTarget(step.target)) this.deps.highlighter.hide();
+    // the previous popover must not linger while the next target loads or the page settles
+    this.hideWhileWaiting(step, run);
 
     if (step.path !== undefined && !isPattern(step.path) && !matchPath(step.path, this.deps.getPath())) {
       await this.navigateTo(step.path);
@@ -192,6 +195,21 @@ export class GuideRunner {
       return;
     }
     this.show(guide, index, run, el);
+  }
+
+  /**
+   * Hides the previous popover at once when the next target is missing or the page is loading, otherwise once
+   * the wait outlasts the settle time: a step that shows right away replaces it without a flicker.
+   */
+  private hideWhileWaiting(step: Step, run: number): void {
+    if (!findVisibleTarget(step.target) || isBusy(this.deps.busy)) {
+      this.deps.highlighter.hide();
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (run === this.generation && this.inFlight === run) this.deps.highlighter.hide();
+    }, (this.deps.settleMs ?? 0) + LINGER_MS);
+    this.cleanups.push(() => clearTimeout(timer));
   }
 
   /** An optional step is skipped when the next step's control is already usable: the user is past it. */

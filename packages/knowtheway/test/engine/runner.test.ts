@@ -935,6 +935,36 @@ describe('GuideRunner with optional steps', () => {
       expect(t.shows.map((s) => s.spec.index)).toEqual([0]);
     });
 
+    it('hides the previous popover while the next step waits for the page to settle', async () => {
+      const t = setup('/', 2000, { busy: '.spinner', settleMs: 20 });
+      const tab = addTarget('add-vendor');
+      addTarget('vendor-name');
+      addTarget('vendor-save');
+      await t.runner.start(addVendor);
+      t.setPath('/vendors');
+      const loading = spinner();
+      const hidesBefore = t.highlighter.hides;
+      tab.click();
+      await wait(150);
+      expect(t.highlighter.hides).toBeGreaterThan(hidesBefore);
+      expect(t.shows).toHaveLength(1);
+      loading.remove();
+      await wait(150);
+      expect(t.shows.map((s) => s.spec.index)).toEqual([0, 1]);
+    });
+
+    it('keeps the popover between steps when nothing needs to settle', async () => {
+      const t = setup('/', 2000);
+      const add = addTarget('add-vendor');
+      addTarget('vendor-name');
+      await t.runner.start(addVendor);
+      const hidesBefore = t.highlighter.hides;
+      add.click();
+      await wait(50);
+      expect(t.shows.map((s) => s.spec.index)).toEqual([0, 1]);
+      expect(t.highlighter.hides).toBe(hidesBefore);
+    });
+
     it('stops watching the control after exit', async () => {
       const t = setup('/', 2000);
       const el = addTarget('filter');
