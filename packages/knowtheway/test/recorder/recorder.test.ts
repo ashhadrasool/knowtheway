@@ -140,7 +140,7 @@ describe('Recorder', () => {
 
 describe('KnowTheWay.record', () => {
   it('throws when recording is not allowed', async () => {
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     expect(() => KnowTheWay.record()).toThrow('Recording is disabled');
   });
 
@@ -152,7 +152,7 @@ describe('KnowTheWay.record', () => {
     document.body.append(document.createElement('know-the-way'));
     setPath('/vendors?ktw-record=1');
     const btn = addTarget('vendor-add-btn');
-    await KnowTheWay.init({ guides: CONTENT, allowRecord: true });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, allowRecord: true });
     btn.click();
     expect(q('.ktw-recorder-json').textContent).toContain('vendor-add-btn');
   });
@@ -160,14 +160,14 @@ describe('KnowTheWay.record', () => {
   it('ignores ?ktw-record=1 when not allowed', async () => {
     document.body.append(document.createElement('know-the-way'));
     setPath('/vendors?ktw-record=1');
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     expect(widget().querySelector('.ktw-recorder')).toBeNull();
   });
 
   it('shows a panel with the JSON and stops from it', async () => {
     document.body.append(document.createElement('know-the-way'));
     const btn = addTarget('vendor-add-btn');
-    await KnowTheWay.init({ guides: CONTENT, allowRecord: true });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, allowRecord: true });
     KnowTheWay.record();
     KnowTheWay.record();
     expect(widget().querySelectorAll('.ktw-recorder')).toHaveLength(1);
@@ -183,7 +183,7 @@ describe('KnowTheWay.record', () => {
 
   it('ignores clicks inside the widget', async () => {
     document.body.append(document.createElement('know-the-way'));
-    await KnowTheWay.init({ guides: CONTENT, allowRecord: true });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, allowRecord: true });
     KnowTheWay.record();
     q<HTMLButtonElement>('.ktw-launcher').click();
     expect(document.querySelector('.ktw-unlabeled')).toBeNull();
@@ -194,7 +194,7 @@ describe('KnowTheWay.record', () => {
     document.body.append(document.createElement('know-the-way'));
     const writeText = vi.fn(() => Promise.resolve());
     vi.stubGlobal('navigator', { clipboard: { writeText } });
-    await KnowTheWay.init({ guides: CONTENT, allowRecord: true });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, allowRecord: true });
     KnowTheWay.record();
     q<HTMLButtonElement>('.ktw-recorder-copy').click();
     expect(writeText).toHaveBeenCalledWith(q('.ktw-recorder-json').textContent);
@@ -203,7 +203,7 @@ describe('KnowTheWay.record', () => {
   it('copy does nothing without a clipboard', async () => {
     document.body.append(document.createElement('know-the-way'));
     vi.stubGlobal('navigator', {});
-    await KnowTheWay.init({ guides: CONTENT, allowRecord: true });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, allowRecord: true });
     KnowTheWay.record();
     expect(() => q<HTMLButtonElement>('.ktw-recorder-copy').click()).not.toThrow();
   });
@@ -216,7 +216,7 @@ describe('KnowTheWay.record', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
       names.push(this.download);
     });
-    await KnowTheWay.init({ guides: CONTENT, allowRecord: true });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, allowRecord: true });
     KnowTheWay.record();
     q<HTMLButtonElement>('.ktw-recorder-download').click();
     expect(names).toEqual(['recorded-guide.json']);
@@ -235,7 +235,7 @@ describe('KnowTheWay.record', () => {
     const seen: boolean[] = [];
     const onDocClick = (e: Event) => seen.push(e.composedPath().includes(host as Element));
     document.addEventListener('click', onDocClick);
-    await KnowTheWay.init({ guides: CONTENT, allowRecord: true });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, allowRecord: true });
     KnowTheWay.record();
     widget().addEventListener('click', (e) => e.preventDefault());
     q<HTMLButtonElement>('.ktw-recorder-download').click();
@@ -249,7 +249,7 @@ describe('KnowTheWay.record', () => {
   it('stops recording and removes the panel on destroy', async () => {
     document.body.append(document.createElement('know-the-way'));
     const btn = addTarget('vendor-add-btn');
-    await KnowTheWay.init({ guides: CONTENT, allowRecord: true });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, allowRecord: true });
     KnowTheWay.record();
     const root = widget();
     KnowTheWay.destroy();
@@ -261,9 +261,9 @@ describe('KnowTheWay.record', () => {
   it('re-init stops a running recording', async () => {
     document.body.append(document.createElement('know-the-way'));
     const btn = addTarget('vendor-add-btn');
-    await KnowTheWay.init({ guides: CONTENT, allowRecord: true });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, allowRecord: true });
     KnowTheWay.record();
-    await KnowTheWay.init({ guides: CONTENT, allowRecord: true });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, allowRecord: true });
     btn.click();
     expect(widget().querySelector('.ktw-recorder')).toBeNull();
   });
@@ -274,7 +274,7 @@ describe('KnowTheWay.record', () => {
     const xhrSpy = vi.spyOn(XMLHttpRequest.prototype, 'open');
     vi.stubGlobal('fetch', fetchSpy);
     const btn = addTarget('vendor-add-btn');
-    await KnowTheWay.init({ guides: CONTENT, allowRecord: true });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, allowRecord: true });
     KnowTheWay.record();
     btn.click();
     q<HTMLButtonElement>('.ktw-recorder-stop').click();

@@ -17,6 +17,8 @@ export interface PopoverSpec {
 export interface Highlighter {
   show(el: HTMLElement, spec: PopoverSpec): void;
   hide(): void;
+  /** Redraws the highlight after the control moved. */
+  refresh?(): void;
 }
 
 /** Highlighter backed by driver.js. The runner owns Escape and step order, so driver.js only draws. */
@@ -61,6 +63,9 @@ export function createDriverHighlighter(): Highlighter {
           },
         },
       });
+    },
+    refresh() {
+      instance?.refresh();
     },
     hide() {
       releasePanels?.();

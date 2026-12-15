@@ -33,7 +33,7 @@ function drag(from: [number, number], to: [number, number]): void {
 }
 
 async function init(extra: Partial<KnowTheWayConfig> = {}) {
-  return KnowTheWay.init({ guides: CONTENT, navigate: vi.fn(), timeoutMs: 50, ...extra });
+  return KnowTheWay.init({ settleMs: 0, guides: CONTENT, navigate: vi.fn(), timeoutMs: 50, ...extra });
 }
 
 beforeEach(() => {

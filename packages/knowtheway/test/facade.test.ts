@@ -40,7 +40,7 @@ const launcher = () => q<HTMLButtonElement>('.ktw-launcher');
 
 describe('KnowTheWay.init', () => {
   it('renders nothing itself and injects one style element', async () => {
-    const result = await KnowTheWay.init({ guides: CONTENT });
+    const result = await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     expect(result).toEqual({ errors: [] });
     expect(document.body.children).toHaveLength(0);
     expect(document.querySelectorAll('#ktw-styles')).toHaveLength(1);
@@ -51,7 +51,7 @@ describe('KnowTheWay.init', () => {
   it('fetches content from a URL', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(CONTENT)));
     vi.stubGlobal('fetch', fetchMock);
-    const result = await KnowTheWay.init({ guides: '/guides.json', timeoutMs: 10 });
+    const result = await KnowTheWay.init({ settleMs: 0, guides: '/guides.json', timeoutMs: 10 });
     expect(result.errors).toEqual([]);
     expect(fetchMock).toHaveBeenCalledWith('/guides.json');
     expect(await KnowTheWay.start('add-contact')).toBe(true);
@@ -61,7 +61,7 @@ describe('KnowTheWay.init', () => {
     document.body.innerHTML = '<know-the-way></know-the-way>';
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('offline'))));
 
-    const result = await KnowTheWay.init({ guides: '/missing.json' });
+    const result = await KnowTheWay.init({ settleMs: 0, guides: '/missing.json' });
 
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]).toContain('/missing.json');
@@ -72,7 +72,7 @@ describe('KnowTheWay.init', () => {
 
   it('reports a non-OK response as one error', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 404 })));
-    const result = await KnowTheWay.init({ guides: '/missing.json' });
+    const result = await KnowTheWay.init({ settleMs: 0, guides: '/missing.json' });
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]).toContain('404');
   });
@@ -80,7 +80,7 @@ describe('KnowTheWay.init', () => {
   it('keeps valid guides searchable when one guide is invalid', async () => {
     document.body.innerHTML = '<know-the-way></know-the-way>';
     const raw = { ...CONTENT, guides: [...CONTENT.guides, { id: 'broken', title: 'Broken guide', steps: [] }] };
-    const result = await KnowTheWay.init({ guides: raw as never });
+    const result = await KnowTheWay.init({ settleMs: 0, guides: raw as never });
 
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]).toContain('broken');
@@ -99,7 +99,7 @@ describe('KnowTheWay.init', () => {
   });
 
   it('enables an element added after init', async () => {
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     document.body.innerHTML = '<know-the-way position="top-left"></know-the-way>';
     expect(launcher().disabled).toBe(false);
   });
@@ -109,7 +109,7 @@ describe('KnowTheWay.init', () => {
     addTarget('vendor-name-input');
     sessionStorage.setItem('ktw:run', JSON.stringify({ guideId: 'add-vendor', stepIndex: 1, savedAt: Date.now() }));
 
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     await flush();
 
     expect(highlighter.shows).toHaveLength(1);
@@ -134,7 +134,7 @@ describe('KnowTheWay.init', () => {
     addTarget('vendor-add-btn');
     // a full page load: the navigation never settles in this document
     const navigate = vi.fn(() => new Promise<void>(() => undefined));
-    await KnowTheWay.init({ guides: content, navigate });
+    await KnowTheWay.init({ settleMs: 0, guides: content, navigate });
     await KnowTheWay.start('two-pages');
     highlighter.shows[0]?.spec.onNext();
     expect(navigate).toHaveBeenCalledWith('/contacts');
@@ -148,7 +148,7 @@ describe('KnowTheWay.init', () => {
 
     setPath('/contacts');
     addTarget('contact-add-btn');
-    await KnowTheWay.init({ guides: content, navigate });
+    await KnowTheWay.init({ settleMs: 0, guides: content, navigate });
     await flush();
 
     expect(highlighter.shows).toHaveLength(1);
@@ -158,9 +158,9 @@ describe('KnowTheWay.init', () => {
   it('destroys the previous instance when called twice', async () => {
     addTarget('vendor-add-btn');
     setPath('/vendors');
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     await KnowTheWay.start('add-vendor');
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     expect(highlighter.hide).toHaveBeenCalled();
     expect(document.querySelectorAll('#ktw-styles')).toHaveLength(1);
   });
@@ -168,9 +168,46 @@ describe('KnowTheWay.init', () => {
   it('defaults navigation to location.assign', async () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, pathname: '/', assign });
-    await KnowTheWay.init({ guides: CONTENT, timeoutMs: 10 });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, timeoutMs: 10 });
     await KnowTheWay.start('add-contact');
     expect(assign).toHaveBeenCalledWith('/contacts');
+  });
+});
+
+describe('KnowTheWay settling', () => {
+  function loading(attrs: Record<string, string>, className = ''): HTMLElement {
+    const el = document.createElement('div');
+    el.className = className;
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+    el.getClientRects = () => [{}] as unknown as DOMRectList;
+    document.body.appendChild(el);
+    return el;
+  }
+
+  it('waits for an aria-busy region by default', async () => {
+    setPath('/contacts');
+    addTarget('contact-add-btn');
+    const table = loading({ 'aria-busy': 'true' });
+    await KnowTheWay.init({ guides: CONTENT, settleMs: 20 });
+    void KnowTheWay.start('add-contact');
+    await new Promise((r) => setTimeout(r, 150));
+    expect(highlighter.shows).toHaveLength(0);
+    table.setAttribute('aria-busy', 'false');
+    await new Promise((r) => setTimeout(r, 150));
+    expect(highlighter.shows).toHaveLength(1);
+  });
+
+  it('waits for the app\'s own loading indicators when given a busy selector', async () => {
+    setPath('/contacts');
+    addTarget('contact-add-btn');
+    const spinner = loading({}, 'app-spinner');
+    await KnowTheWay.init({ guides: CONTENT, busy: '.app-spinner', settleMs: 20 });
+    void KnowTheWay.start('add-contact');
+    await new Promise((r) => setTimeout(r, 150));
+    expect(highlighter.shows).toHaveLength(0);
+    spinner.remove();
+    await new Promise((r) => setTimeout(r, 150));
+    expect(highlighter.shows).toHaveLength(1);
   });
 });
 
@@ -184,7 +221,7 @@ describe('KnowTheWay popover labels', () => {
       'ktw.popover.exit': 'Beenden',
       'ktw.popover.progress': 'Schritt {n} von {total}',
     };
-    await KnowTheWay.init({ guides: CONTENT, t: (key) => german[key] ?? key });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, t: (key) => german[key] ?? key });
     await KnowTheWay.start('add-vendor');
     expect(highlighter.shows[0]?.spec.labels).toEqual({ next: 'Weiter', back: 'Zurück', exit: 'Beenden', progress: 'Schritt 1 von 3' });
   });
@@ -192,7 +229,7 @@ describe('KnowTheWay popover labels', () => {
   it('falls back to English when t echoes the key', async () => {
     setPath('/vendors');
     addTarget('vendor-add-btn');
-    await KnowTheWay.init({ guides: CONTENT, t: (key) => key });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, t: (key) => key });
     await KnowTheWay.start('add-vendor');
     expect(highlighter.shows[0]?.spec.labels).toEqual({ next: 'Next', back: 'Back', exit: 'Exit', progress: '1 of 3' });
   });
@@ -200,12 +237,12 @@ describe('KnowTheWay popover labels', () => {
 
 describe('KnowTheWay.start', () => {
   it('returns false for an unknown guide', async () => {
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     expect(await KnowTheWay.start('unknown')).toBe(false);
   });
 
   it('returns false for a guide hidden by canSee', async () => {
-    await KnowTheWay.init({ guides: CONTENT, canSee: (item) => !('requires' in item && item.requires) });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, canSee: (item) => !('requires' in item && item.requires) });
     expect(await KnowTheWay.start('remove-vendor')).toBe(false);
   });
 
@@ -223,7 +260,7 @@ describe('KnowTheWay.refresh', () => {
     const t = (key: string) => `${prefix}${key}`;
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(CONTENT)));
     vi.stubGlobal('fetch', fetchMock);
-    await KnowTheWay.init({ guides: '/guides.json', canSee, t });
+    await KnowTheWay.init({ settleMs: 0, guides: '/guides.json', canSee, t });
     openPanel();
     await ask('vendor');
     expect(resultLabels()).toContain('Remove a vendor');
@@ -247,7 +284,7 @@ describe('KnowTheWay.refresh with a running guide', () => {
     let admin = true;
     const canSee = (item: Page | Guide | Step) => admin || !('requires' in item && item.requires);
     const withRemove = { ...CONTENT, guides: CONTENT.guides.map((g) => (g.id === 'remove-vendor' ? { ...g, steps: [{ ...g.steps[0]!, target: 'vendor-add-btn' }] } : g)) };
-    await KnowTheWay.init({ guides: withRemove, canSee });
+    await KnowTheWay.init({ settleMs: 0, guides: withRemove, canSee });
     await KnowTheWay.start('remove-vendor');
     expect(highlighter.shows).toHaveLength(1);
     expect(sessionStorage.getItem('ktw:run')).not.toBeNull();
@@ -264,7 +301,7 @@ describe('KnowTheWay.refresh with a running guide', () => {
   it('keeps a running guide that is still visible', async () => {
     addTarget('vendor-add-btn');
     setPath('/vendors');
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     await KnowTheWay.start('add-vendor');
     KnowTheWay.refresh();
     expect(sessionStorage.getItem('ktw:run')).not.toBeNull();
@@ -276,7 +313,7 @@ describe('KnowTheWay.destroy', () => {
     document.body.innerHTML = '<know-the-way></know-the-way>';
     const target = addTarget('vendor-add-btn');
     setPath('/vendors');
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     await KnowTheWay.start('add-vendor');
 
     KnowTheWay.destroy();
@@ -292,7 +329,7 @@ describe('KnowTheWay.destroy', () => {
     setPath('/contacts');
     window.dispatchEvent(new PopStateEvent('popstate'));
 
-    const again = await KnowTheWay.init({ guides: CONTENT });
+    const again = await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     expect(again.errors).toEqual([]);
     expect(launcher().disabled).toBe(false);
     expect(document.querySelectorAll('#ktw-styles')).toHaveLength(1);
@@ -305,7 +342,7 @@ describe('KnowTheWay.destroy', () => {
 
 describe('KnowTheWay.record', () => {
   it('throws when recording is not allowed', async () => {
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     expect(() => KnowTheWay.record()).toThrow('Recording is disabled');
   });
 });
@@ -327,7 +364,7 @@ describe('KnowTheWay under a base path', () => {
     sessionStorage.setItem('ktw:run', JSON.stringify({ guideId: 'add-vendor', stepIndex: 1, savedAt: Date.now() }));
     const seen: string[] = [];
 
-    await KnowTheWay.init({ guides: { ...CONTENT, guides: [{ ...CONTENT.guides[0]!, steps: [
+    await KnowTheWay.init({ settleMs: 0, guides: { ...CONTENT, guides: [{ ...CONTENT.guides[0]!, steps: [
       { path: '/vendors/new', target: 'vendor-add-btn', text: 'a', advanceOn: 'click' },
       { path: '/vendors/new', target: 'vendor-name-input', text: 'b', advanceOn: 'next' },
     ] }] }, navigate: (path) => void seen.push(path) });
@@ -344,7 +381,7 @@ describe('KnowTheWay under a base path', () => {
     addTarget('vendor-name-input');
     sessionStorage.setItem('ktw:run', JSON.stringify({ guideId: 'add-vendor', stepIndex: 1, savedAt: Date.now() }));
 
-    await KnowTheWay.init({ guides: CONTENT, basePath: '/knowtheway' });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, basePath: '/knowtheway' });
     await flush();
 
     expect(highlighter.shows[0]?.spec.index).toBe(1);
@@ -354,7 +391,7 @@ describe('KnowTheWay under a base path', () => {
     setBase('/knowtheway/');
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, pathname: '/knowtheway/', assign });
-    await KnowTheWay.init({ guides: CONTENT, timeoutMs: 10 });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, timeoutMs: 10 });
     await KnowTheWay.start('add-contact');
     expect(assign).toHaveBeenCalledWith('/knowtheway/contacts');
   });
@@ -363,7 +400,7 @@ describe('KnowTheWay under a base path', () => {
     setBase('/knowtheway/');
     setPath('/knowtheway/');
     const navigate = vi.fn();
-    await KnowTheWay.init({ guides: CONTENT, timeoutMs: 10, navigate });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, timeoutMs: 10, navigate });
     await KnowTheWay.start('add-contact');
     expect(navigate).toHaveBeenCalledWith('/contacts');
   });
@@ -386,7 +423,7 @@ describe('KnowTheWay chat history', () => {
 
   it('passes earlier questions, the path and the running guide to match', async () => {
     const match = vi.fn().mockResolvedValue(null);
-    await KnowTheWay.init({ guides: CONTENT, match, navigate: setPath });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, match, navigate: setPath });
     openPanel();
     await ask('add a contact');
     expect(match).not.toHaveBeenCalled();
@@ -405,7 +442,7 @@ describe('KnowTheWay chat history', () => {
     covered.setAttribute('inert', '');
     covered.appendChild(addTarget('behind-drawer'));
     document.body.appendChild(covered);
-    await KnowTheWay.init({ guides: CONTENT, match });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, match });
     openPanel();
     await ask('zzz');
     const visible = match.mock.calls[0]?.[2].visible as string[];
@@ -414,7 +451,7 @@ describe('KnowTheWay chat history', () => {
   });
 
   it('records a stopped outcome when the guide is exited', async () => {
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     openPanel();
     await ask('add a contact');
     await pick('Add a contact');
@@ -426,7 +463,7 @@ describe('KnowTheWay chat history', () => {
     localStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'add a contact', shown: ['add-contact'], picked: 'add-contact' }], savedAt: Date.now() }));
     sessionStorage.setItem('ktw:run', JSON.stringify({ guideId: 'add-contact', stepIndex: 0, savedAt: Date.now() }));
     setPath('/contacts');
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     await flush();
     document.querySelector<HTMLButtonElement>('[data-guide="contact-add-btn"]')?.click();
     await flush();
@@ -434,7 +471,7 @@ describe('KnowTheWay chat history', () => {
   });
 
   it('marks the first guide stopped when a second one starts', async () => {
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     openPanel();
     await ask('add a contact');
     await pick('Add a contact');
@@ -448,7 +485,7 @@ describe('KnowTheWay chat history', () => {
   });
 
   it('marks the earlier turn stopped when the running guide is picked again', async () => {
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     openPanel();
     await ask('add a contact');
     await pick('Add a contact');
@@ -463,7 +500,7 @@ describe('KnowTheWay chat history', () => {
 
   it('sends an empty history and stores nothing with history: false', async () => {
     const match = vi.fn().mockResolvedValue(null);
-    await KnowTheWay.init({ guides: CONTENT, match, history: false });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, match, history: false });
     openPanel();
     await ask('zzz');
     await ask('yyy');
@@ -477,7 +514,7 @@ describe('KnowTheWay chat history', () => {
       .fn()
       .mockResolvedValueOnce(null)
       .mockImplementationOnce(() => new Promise<string | null>((resolve) => (release = resolve)));
-    await KnowTheWay.init({ guides: CONTENT, match });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, match });
     openPanel();
     await ask('zzz first');
     await ask('zzz pending');
@@ -488,7 +525,7 @@ describe('KnowTheWay chat history', () => {
   });
 
   it('forgets the history in every tab when the app calls clearHistory, such as on sign-out', async () => {
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     openPanel();
     await ask('add a vendor');
     expect(stored()).toHaveLength(1);
@@ -500,7 +537,7 @@ describe('KnowTheWay chat history', () => {
   it('does not store a question that was in progress when the app signed out', async () => {
     let release: (id: string | null) => void = () => undefined;
     const match = vi.fn(() => new Promise<string | null>((resolve) => (release = resolve)));
-    await KnowTheWay.init({ guides: CONTENT, match });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, match });
     openPanel();
     await ask('zzz private question');
     KnowTheWay.destroy();
@@ -513,7 +550,7 @@ describe('KnowTheWay chat history', () => {
   it('stores only the newer question when Start over came between two', async () => {
     const releases: ((id: string | null) => void)[] = [];
     const match = vi.fn(() => new Promise<string | null>((resolve) => releases.push(resolve)));
-    await KnowTheWay.init({ guides: CONTENT, match });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, match });
     openPanel();
     await ask('zzz first');
     widget().querySelector<HTMLButtonElement>('.ktw-start-over')?.click();
@@ -527,13 +564,13 @@ describe('KnowTheWay chat history', () => {
 
   it('deletes expired history when it starts', async () => {
     localStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'old', shown: [] }], savedAt: Date.now() - 31 * 60 * 1000 }));
-    await KnowTheWay.init({ guides: CONTENT });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT });
     expect(localStorage.getItem('ktw:history')).toBeNull();
   });
 
   it('deletes stored history when it starts with history: false', async () => {
     localStorage.setItem('ktw:history', JSON.stringify({ turns: [{ question: 'q', shown: [] }], savedAt: Date.now() }));
-    await KnowTheWay.init({ guides: CONTENT, history: false });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, history: false });
     expect(localStorage.getItem('ktw:history')).toBeNull();
   });
 
@@ -549,7 +586,7 @@ describe('KnowTheWay chat history', () => {
       .fn()
       .mockImplementationOnce(() => new Promise<string | null>((resolve) => (releaseFirst = resolve)))
       .mockResolvedValue(null);
-    await KnowTheWay.init({ guides: CONTENT, match });
+    await KnowTheWay.init({ settleMs: 0, guides: CONTENT, match });
     openPanel();
     await ask('zzz first');
     await ask('zzz second');

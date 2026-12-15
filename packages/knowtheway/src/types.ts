@@ -43,6 +43,13 @@ export interface KnowTheWayConfig {
   /** Lets the user drag the button (or press Alt and an arrow key on it) to move the widget. The place is remembered. Default: true. */
   movable?: boolean;
   timeoutMs?: number;
+  /**
+   * Selector for the app's loading indicators, such as spinners and progress bars. A step waits while one is on screen,
+   * up to timeoutMs. Default: '[aria-busy="true"]'.
+   */
+  busy?: string;
+  /** How long a step's control must stay in place before the step shows, so it is not placed mid-load. Default: 300. */
+  settleMs?: number;
   matchThreshold?: number;
   matchTimeoutMs?: number;
 }

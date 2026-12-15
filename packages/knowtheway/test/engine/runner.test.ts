@@ -39,12 +39,13 @@ const otherGuide: Guide = {
   steps: [{ target: 'invite', text: 'Click Invite', advanceOn: 'next' }],
 };
 
-function setup(initialPath = '/', timeoutMs = 50) {
+function setup(initialPath = '/', timeoutMs = 50, settle: { busy?: string; settleMs?: number } = {}) {
   let path = initialPath;
   const events: RunnerEvent[] = [];
   const shows: { el: HTMLElement; spec: PopoverSpec }[] = [];
-  const highlighter: Highlighter & { hides: number } = {
+  const highlighter: Highlighter & { hides: number; refresh: ReturnType<typeof vi.fn<() => void>> } = {
     hides: 0,
+    refresh: vi.fn<() => void>(),
     show: vi.fn((el: HTMLElement, spec: PopoverSpec) => {
       shows.push({ el, spec });
     }),
@@ -60,6 +61,7 @@ function setup(initialPath = '/', timeoutMs = 50) {
     navigate,
     getPath: () => path,
     timeoutMs,
+    ...settle,
     onEvent: (e) => events.push(e),
   });
   const lastSpec = () => {
@@ -802,5 +804,146 @@ describe('GuideRunner with optional steps', () => {
     await t.runner.back();
     expect(t.runner.active).toEqual({ guideId: 'remove-tag', index: 1 });
     expect(t.shows).toHaveLength(shown);
+  });
+
+  describe('settling', () => {
+    const oneStep: Guide = {
+      id: 'one',
+      title: 'One step',
+      steps: [{ target: 'filter', text: 'Pick a filter', advanceOn: 'next' }],
+    };
+
+    function spinner(): HTMLElement {
+      const el = document.createElement('div');
+      el.className = 'spinner';
+      el.getClientRects = () => [{}] as unknown as DOMRectList;
+      document.body.appendChild(el);
+      return el;
+    }
+
+    it('waits for loading indicators to go before showing a step', async () => {
+      const t = setup('/', 2000, { busy: '.spinner', settleMs: 20 });
+      addTarget('filter');
+      const loading = spinner();
+      void t.runner.start(oneStep);
+      await wait(150);
+      expect(t.shows).toHaveLength(0);
+      loading.remove();
+      await wait(150);
+      expect(t.shows).toHaveLength(1);
+      expect(t.events).toContainEqual({ type: 'step', guideId: 'one', index: 0 });
+    });
+
+    it('redraws the highlight when the control moves', async () => {
+      const t = setup('/', 2000);
+      const el = addTarget('filter');
+      const box = { y: 0 };
+      el.getBoundingClientRect = () => ({ x: 0, y: box.y, width: 10, height: 10 }) as DOMRect;
+      await t.runner.start(oneStep);
+      expect(t.shows).toHaveLength(1);
+      t.highlighter.refresh.mockClear();
+      box.y = 300;
+      await wait(400);
+      expect(t.highlighter.refresh).toHaveBeenCalled();
+      expect(t.shows).toHaveLength(1);
+    });
+
+    it('shows the step on the new control when the page replaces it', async () => {
+      const t = setup('/', 2000);
+      const first = addTarget('filter');
+      await t.runner.start(oneStep);
+      first.remove();
+      const second = addTarget('filter');
+      await wait(400);
+      expect(t.shows.map((s) => s.el)).toEqual([first, second]);
+      expect(t.events.filter((e) => e.type === 'missing')).toHaveLength(0);
+    });
+
+    it('does not show the step again when the click that advances it removes the control', async () => {
+      const t = setup('/', 2000);
+      const add = addTarget('add-vendor');
+      addTarget('vendor-name');
+      addTarget('vendor-save');
+      await t.runner.start(addVendor);
+      add.click();
+      add.remove();
+      await wait(400);
+      expect(t.shows.map((s) => s.spec.index)).toEqual([0, 1]);
+    });
+
+    it('advances when the user clicks the control while the page settles', async () => {
+      const t = setup('/', 2000, { settleMs: 200 });
+      const add = addTarget('add-vendor');
+      void t.runner.start(addVendor);
+      await wait(20);
+      expect(t.shows).toHaveLength(0);
+      add.click();
+      add.remove();
+      addTarget('vendor-name');
+      await wait(400);
+      expect(t.shows.map((s) => s.spec.index)).toEqual([1]);
+      expect(t.events.filter((e) => e.type === 'missing')).toHaveLength(0);
+      expect(loadResumableRun({ pages: [], guides: [addVendor], reasons: [] }, '/vendors')).toMatchObject({ guideId: 'add-vendor', stepIndex: 1 });
+    });
+
+    it('advances when the appear target shows up while the page settles', async () => {
+      const guide: Guide = {
+        id: 'open-dialog',
+        title: 'Open the dialog',
+        steps: [
+          { target: 'open', text: 'Open it', advanceOn: 'appear:dialog' },
+          { target: 'dialog-save', text: 'Save', advanceOn: 'next' },
+        ],
+      };
+      const t = setup('/', 2000, { settleMs: 200 });
+      addTarget('open');
+      void t.runner.start(guide);
+      await wait(20);
+      addTarget('dialog');
+      addTarget('dialog-save');
+      await wait(400);
+      expect(t.shows.map((s) => s.spec.index)).toEqual([1]);
+    });
+
+    it('does not skip a step whose appear target was already on screen when it began', async () => {
+      const guide: Guide = {
+        id: 'open-dialog',
+        title: 'Open the dialog',
+        steps: [
+          { target: 'open', text: 'Open it', advanceOn: 'appear:dialog' },
+          { target: 'dialog-save', text: 'Save', advanceOn: 'next' },
+        ],
+      };
+      const t = setup('/', 2000, { settleMs: 200 });
+      addTarget('open');
+      addTarget('dialog');
+      void t.runner.start(guide);
+      await wait(20);
+      addTarget('dialog-save');
+      await wait(400);
+      expect(t.shows.map((s) => s.spec.index)[0]).toBe(0);
+    });
+
+    it('does not advance on a click elsewhere while the page settles', async () => {
+      const t = setup('/', 2000, { settleMs: 200 });
+      addTarget('add-vendor');
+      const other = addTarget('other');
+      void t.runner.start(addVendor);
+      await wait(20);
+      other.click();
+      await wait(400);
+      expect(t.shows.map((s) => s.spec.index)).toEqual([0]);
+    });
+
+    it('stops watching the control after exit', async () => {
+      const t = setup('/', 2000);
+      const el = addTarget('filter');
+      await t.runner.start(oneStep);
+      t.runner.exit();
+      el.remove();
+      addTarget('filter');
+      await wait(400);
+      expect(t.shows).toHaveLength(1);
+    });
   });
 });

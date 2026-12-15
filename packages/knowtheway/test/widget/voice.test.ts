@@ -8,7 +8,7 @@ import { installSpeech } from './speech-stub';
 let speech: ReturnType<typeof installSpeech> | null = null;
 
 async function init(extra: Partial<KnowTheWayConfig> = {}) {
-  await KnowTheWay.init({ guides: CONTENT, navigate: () => undefined, ...extra });
+  await KnowTheWay.init({ settleMs: 0, guides: CONTENT, navigate: () => undefined, ...extra });
 }
 
 const mic = () => q<HTMLButtonElement>('.ktw-mic');
